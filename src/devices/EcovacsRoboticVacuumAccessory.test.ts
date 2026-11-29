@@ -693,3 +693,38 @@ describe('ecovacsRoboticVacuumAccessory robots that report through getWorkState'
     expect(state.rvcOperationalState?.operationalState).toBe(1) // still Running
   })
 })
+
+describe('ecovacsRoboticVacuumAccessory identify', () => {
+  it('plays a sound when identify is requested with a non-zero identifyTime', async () => {
+    const { vacuum, control } = makeVacuum()
+    Object.assign(control, { is_ready: true })
+    control.run.mockClear()
+    const identify = (vacuum as any).handlers.identify.identify
+
+    await identify({ identifyTime: 10 })
+
+    expect(control.run).toHaveBeenCalledWith('PlaySound', 30)
+  })
+
+  it('does not play a sound when identifyTime is 0', async () => {
+    const { vacuum, control } = makeVacuum()
+    Object.assign(control, { is_ready: true })
+    control.run.mockClear()
+    const identify = (vacuum as any).handlers.identify.identify
+
+    await identify({ identifyTime: 0 })
+
+    expect(control.run).not.toHaveBeenCalled()
+  })
+
+  it('ignores identify when the device is not ready', async () => {
+    const { vacuum, control, log } = makeVacuum()
+    control.run.mockClear()
+    const identify = (vacuum as any).handlers.identify.identify
+
+    await identify({ identifyTime: 10 })
+
+    expect(control.run).not.toHaveBeenCalled()
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('not ready'))
+  })
+})
