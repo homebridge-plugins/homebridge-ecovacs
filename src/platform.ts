@@ -26,6 +26,7 @@ import platformChars from './utils/custom-chars.js'
 import { matterPollInterval, parseError, sleep } from './utils/functions.js'
 import platformLang from './utils/lang-en.js'
 import { quietEcovacsEventLogging } from './utils/quiet-library-logging.js'
+import { RiskLogin } from './utils/risk-login.js'
 import { routeWorkStateReplies, treatAsUnlistedV2, workStatePollInterval } from './utils/work-state-robots.js'
 
 const require = createRequire(import.meta.url)
@@ -870,10 +871,22 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         countries[this.config.countryCode].continent,
         this.config.useYeedi ? 'yeedi.com' : 'ecovacs.com',
       )
-      await verifier.connect(
-        this.config.username,
-        alphaLib.EcoVacsAPI.md5(this.config.password),
-      )
+      if (RiskLogin.applies(verifier.authDomain, this.config.countryCode)) {
+        // Ecovacs' current login (#336). A device it no longer trusts gets a
+        // risk ticket here, and asking for a code would email the owner, so
+        // that is left to the next restart, as below
+        const risk = new RiskLogin(verifier, alphaLib.EcoVacsAPI)
+        const result = await risk.login(this.config.username, this.config.password)
+        if (result.kind === 'risk') {
+          throw new Error(platformLang.verifyCodeNeeded)
+        }
+        await risk.finish(result.uid, result.accessToken)
+      } else {
+        await verifier.connect(
+          this.config.username,
+          alphaLib.EcoVacsAPI.md5(this.config.password),
+        )
+      }
       if (!verifier.uid || !verifier.user_access_token) {
         throw new Error(platformLang.verifyStableFail)
       }
@@ -955,6 +968,10 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         // Treat as no spent code on any storage error
       }
     }
+    if (RiskLogin.applies(verifier.authDomain, this.config.countryCode)) {
+      await this.loginWithRiskCheck(verifier, alphaLib, spentCode)
+      return
+    }
     let codeUsed: string | undefined
     try {
       await verifier.connect(
@@ -981,22 +998,110 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         throw verifyErr
       }
     }
+    await this.adoptVerifierSession(verifier, codeUsed ?? spentCode)
+  }
+
+  /**
+   * Hand a logged-in alpha session to the stable library instance, and save it
+   * so future restarts skip the login (and with it any repeat of the
+   * verification dance) until the token nears expiry.
+   */
+  async adoptVerifierSession(verifier: any, usedCode: string | undefined): Promise<void> {
     if (!verifier.uid || !verifier.user_access_token) {
       throw new Error(platformLang.verifyStableFail)
     }
     this.ecovacsAPI.uid = verifier.uid
     this.ecovacsAPI.user_access_token = verifier.user_access_token
     this.log('%s.', platformLang.loginBorrowed)
-
-    // Save the session so future restarts skip the login (and with it any
-    // repeat of the verification dance) until the token nears expiry
     const credentials = verifier.getCredentials?.() ?? {}
     await this.saveSessionCache(
       verifier.uid,
       verifier.user_access_token,
       credentials.expiresAt ?? undefined,
-      codeUsed ?? spentCode,
+      usedCode,
     )
+  }
+
+  /**
+   * Ecovacs' current login and new-device check (#336) - see risk-login.ts.
+   *
+   * The code arrives by email, so the check spans a restart: the first run
+   * gets the risk ticket, has the code sent and saves the ticket with its
+   * `verifyId`; the run after the owner enters the code uses the saved pair.
+   */
+  async loginWithRiskCheck(verifier: any, alphaLib: any, spentCode: string | undefined): Promise<void> {
+    const risk = new RiskLogin(verifier, alphaLib.EcoVacsAPI)
+    const code = this.config.verificationCode
+    let session: { uid: string, accessToken: string } | undefined
+    let codeUsed: string | undefined
+    let codeFailed = false
+
+    const pending = await this.loadPendingRiskCheck()
+    if (code && code !== spentCode && pending) {
+      try {
+        session = await risk.verify(this.config.username, pending.riskTicket, pending.verifyId, code)
+        codeUsed = code
+        this.log('%s.', platformLang.verifySuccess)
+      } catch (err) {
+        // A wrong or expired code, or a ticket Ecovacs no longer accepts:
+        // either way the way on is a fresh login and, if needed, a new code
+        this.log.debugWarn('%s %s.', platformLang.verifyCodeRejected, parseError(err))
+        codeFailed = true
+      }
+    }
+
+    if (!session) {
+      const result = await risk.login(this.config.username, this.config.password)
+      if (result.kind === 'risk') {
+        const verifyId = await risk.sendCode(this.config.username)
+        await this.savePendingRiskCheck(result.riskTicket, verifyId)
+        throw new Error(codeFailed ? platformLang.verifyCodeInvalid : platformLang.verifyCodeSent)
+      }
+      session = { uid: result.uid, accessToken: result.accessToken }
+    }
+
+    await risk.finish(session.uid, session.accessToken)
+    await this.adoptVerifierSession(verifier, codeUsed ?? spentCode)
+  }
+
+  async loadPendingRiskCheck(): Promise<{ riskTicket: string, verifyId: string } | undefined> {
+    if (!this.storageClientData) {
+      return this.pendingRiskCheck
+    }
+    try {
+      const saved = await this.storageData.getItem('ecovacs_session')
+      if (saved?.account === this.sessionAccountKey() && saved.riskTicket && saved.verifyId) {
+        return { riskTicket: saved.riskTicket, verifyId: saved.verifyId }
+      }
+    } catch (err) {
+      this.log.debugWarn('%s %s.', platformLang.storageSetupErr, parseError(err))
+    }
+    return undefined
+  }
+
+  /**
+   * Kept in the session record next to the spent-code note. A successful login
+   * replaces the whole record, which drops the pending check with it.
+   */
+  async savePendingRiskCheck(riskTicket: string, verifyId: string): Promise<void> {
+    this.pendingRiskCheck = { riskTicket, verifyId }
+    if (!this.storageClientData) {
+      return
+    }
+    try {
+      const saved = await this.storageData.getItem('ecovacs_session')
+      const sameAccount = saved?.account === this.sessionAccountKey()
+      await this.storageData.setItem('ecovacs_session', {
+        ...(sameAccount
+          ? saved
+          : {}),
+        account: this.sessionAccountKey(),
+        riskTicket,
+        verifyId,
+      })
+    } catch (err) {
+      this.log.debugWarn('%s %s.', platformLang.storageSetupErr, parseError(err))
+    }
   }
 
   deviceClientResource(device): string {

@@ -2,6 +2,12 @@
 
 All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be documented in this file.
 
+## v8.4.2 (Pending Release)
+
+### Changed
+
+- fix: log in through the new ecovacs device check, the old one now fails with code 0003 (#336)
+
 ## v8.4.1 (2026-11-22)
 
 ### Changed
