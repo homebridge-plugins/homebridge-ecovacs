@@ -21,6 +21,7 @@
  *   rvcOperationalState.pause → run('Pause')
  *   rvcOperationalState.resume → run('Clean' | 'Clean_V2')
  *   rvcOperationalState.goHome → run('Charge')
+ *   identify.identify → run('PlaySound')
  */
 
 import type { API, Logger, MatterRequests } from 'homebridge'
@@ -339,6 +340,10 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
             this.handleSelectAreas(request),
           skipArea: async (request: MatterRequests.SkipArea) =>
             this.handleSkipArea(request),
+        },
+        identify: {
+          identify: async (request: MatterRequests.IdentifyRequest) =>
+            this.handleIdentify(request),
         },
       },
     })
@@ -975,6 +980,17 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
    */
   private async handleSkipArea(request: MatterRequests.SkipArea): Promise<void> {
     this.logInfo(`serviceArea.skipArea → area ${request.skippedArea}`)
+  }
+
+  private async handleIdentify(request: MatterRequests.IdentifyRequest): Promise<void> {
+    this.logInfo(`identify.identify → ${request.identifyTime}s`)
+    if (request.identifyTime === 0) {
+      return
+    }
+    if (!this.isDeviceReady()) {
+      return
+    }
+    this.control.run('PlaySound', 30) // Play "I'm here"
   }
 
   // ──────────────────────────────────────────────────────────────────────────
