@@ -72,45 +72,40 @@
     "changelog:sync": "node .github/scripts/sync-changelog.mjs"
   },
   "dependencies": {
-    "@homebridge/plugin-ui-utils": "^2.3.0",
+    "@homebridge/plugin-ui-utils": "^2.3.1",
     "ecovacs-deebot": "^0.9.5",
     "ecovacs-deebot-alpha": "npm:ecovacs-deebot@1.0.0-alpha.23",
     "node-persist": "^4.0.4"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
-    "@types/node": "^26.6.6",
-    "@vitest/coverage-v8": "^5.1.1",
-    "homebridge": "^2.5.0",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
+    "homebridge": "^2.5.1",
     "nodemon": "^3.1.14",
     "rimraf": "^6.1.4",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "ecovacs-deebot": {
       "@xmldom/xmldom": "^0.9.12",
-      "axios": "^1.21.1",
-      "canvas": {
-        ".": "^2.11.2",
-        "@mapbox/node-pre-gyp": {
-          "tar": "^7.5.23"
-        }
-      },
+      "axios": "^1.22.0",
+      "canvas": "^3.2.3",
       "simple-xmpp": {
         "node-xmpp-client": {
           ".": "^3.2.0",
           "request": {
-            "form-data": "^2.5.6",
+            "form-data": "^4.0.6",
             "qs": "^6.17.1"
           },
-          "ws": "^8.23.0"
+          "ws": "^8.23.1"
         }
       }
     },
     "ecovacs-deebot-alpha": {
-      "axios": "^1.21.1"
+      "axios": "^1.22.0"
     },
     "reconnect-core": "0.0.1"
   },
