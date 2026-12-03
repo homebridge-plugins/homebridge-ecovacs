@@ -8,6 +8,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 
 - fix: log in through the new ecovacs device check, the old one now fails with code 0003 (#336)
 - feat(matter): implement identify handler to play vacuum sound (#332) (@pmarques)
+- chore(deps): dependency updates
 
 ## v8.4.1 (2026-11-22)
 
