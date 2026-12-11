@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { decodeMapSetV2Rooms, freeCleanValue, routeWorkStateReplies, treatAsUnlistedV2, workStateCleanReport, workStatePollInterval } from './work-state-robots.js'
+import { decodeMapSetV2Rooms, freeCleanValue, routeWorkModeReplies, routeWorkStateReplies, treatAsUnlistedV2, workStateCleanReport, workStatePollInterval } from './work-state-robots.js'
 
 // Real getMapSet_V2 reply of a DEEBOT T90 MAX PRO OMNI (zstd, base64)
 const T90_SUBSETS = 'KLUv/WCYAAUGAFLKHySAp0kHPSOMMqLChugeYQW6RRzaUwnZ/g76L+RvQvYznWUk5PTL0o6ldUcIOu55mMg0Aw3R4s5UJpX3hA/jOAULBw1Ccl+KIbuz+0qX1B3vjhzGo2CQuCMi1j3x2j3bHSBRKF1W/e7GHZNKx/Ke7Q7vhztBgACTADFEyF2tKAEZAGAA+KewzDg2b4UpBooLdCAWBKkCKE2GcJwSOKgaRppog13sZJkijAUqwRnC9YBQQXAmpmhdXVVpkrkFDw=='
@@ -180,6 +180,48 @@ describe('routeWorkStateReplies', () => {
     const { original, send } = route()
     send('getBattery', 0, { value: 50 })
     send('onBattery', 0, {}, 'incoming')
+    expect(original).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('routeWorkModeReplies', () => {
+  function route() {
+    const original = vi.fn()
+    const ecovacs = { handleMessage: original }
+    const handlers = {
+      onWorkMode: vi.fn(),
+      onWorkModeSet: vi.fn(),
+      onWorkModeRefused: vi.fn(),
+    }
+    routeWorkModeReplies(ecovacs, handlers)
+    const send = (name: string, code: number, data: unknown = {}, type = 'response') =>
+      ecovacs.handleMessage(name, JSON.stringify({
+        body: { code, data },
+      }), type)
+    return { original, handlers, send }
+  }
+
+  it('hands the work mode replies to the accessory', () => {
+    const { original, handlers, send } = route()
+    send('getWorkMode', 0, { mode: 2 })
+    send('setWorkMode', 0)
+    expect(handlers.onWorkMode).toHaveBeenCalledWith(2)
+    expect(handlers.onWorkModeSet).toHaveBeenCalledTimes(1)
+    expect(original).not.toHaveBeenCalled()
+  })
+
+  it('reports a refused work mode command instead of passing it on', () => {
+    const { original, handlers, send } = route()
+    send('setWorkMode', 20003)
+    expect(handlers.onWorkModeRefused).toHaveBeenCalledWith('setWorkMode', 20003)
+    expect(handlers.onWorkMode).not.toHaveBeenCalled()
+    expect(original).not.toHaveBeenCalled()
+  })
+
+  it('passes everything else on to the library', () => {
+    const { original, send } = route()
+    send('getBattery', 0, { value: 50 })
+    send('getWorkMode', 0, {}, 'incoming')
     expect(original).toHaveBeenCalledTimes(2)
   })
 })
