@@ -30,7 +30,7 @@ import platformLang from './utils/lang-en.js'
 import { quietEcovacsEventLogging } from './utils/quiet-library-logging.js'
 import { RiskLogin } from './utils/risk-login.js'
 import { isNetworkError, isWrongPassword, needsOwner, setupRetryMinutes } from './utils/setup-retry.js'
-import { routeWorkStateReplies, treatAsUnlistedV2, workStatePollInterval } from './utils/work-state-robots.js'
+import { routeWorkModeReplies, routeWorkStateReplies, treatAsUnlistedV2, workStatePollInterval } from './utils/work-state-robots.js'
 
 const require = createRequire(import.meta.url)
 const plugin = require('../package.json')
@@ -1914,6 +1914,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
           company: device.company,
           model: device.deviceModel,
           isV2: loadedDevice.is950type_V2(),
+          canMop: Boolean(loadedDevice.hasMoppingSystem?.()),
           probeWorkState: unlisted,
           onWorkStateEnabled: () => onWorkStateEnabled(),
         },
@@ -1921,6 +1922,9 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       this.matterVacuumMap.set(device.did, matterVacuum)
       if (unlisted) {
         this.routeWorkStateReplies(loadedDevice, matterVacuum, dName)
+      }
+      if (loadedDevice.hasMoppingSystem?.()) {
+        this.routeWorkModeReplies(loadedDevice, matterVacuum, dName)
       }
 
       // Connect to the device and attach Matter event listeners
@@ -1954,7 +1958,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
                 : ''}`,
             )
           }
-          loadedDevice.run?.('GetCleanSpeed')
+          matterVacuum.requestCleanMode()
         }, seconds * 1000)
       }
       if (pollInterval > 0) {
@@ -2052,6 +2056,15 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       onWorkStateRefused: () => matterVacuum.workStateUnsupported(),
       onMapSetV2: data => matterVacuum.applyMapSetV2(data),
       onRefused: command => this.log.debug('[%s] The robot does not support the command \'%s\', ignoring it.', dName, command),
+    })
+  }
+
+  /** Hand the work mode replies of a robot with a mop to the accessory (see routeWorkModeReplies) */
+  routeWorkModeReplies(loadedDevice: any, matterVacuum: EcovacsRoboticVacuumAccessory, dName: string): void {
+    routeWorkModeReplies(loadedDevice.ecovacs, {
+      onWorkMode: mode => matterVacuum.applyWorkMode(mode),
+      onWorkModeSet: () => matterVacuum.requestCleanMode(),
+      onWorkModeRefused: (command, code) => this.log.debug('[%s] The robot refused the command \'%s\' (code %s).', dName, command, code),
     })
   }
 

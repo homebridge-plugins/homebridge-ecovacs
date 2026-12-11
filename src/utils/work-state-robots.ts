@@ -203,6 +203,57 @@ export function routeWorkStateReplies(ecovacs: any, handlers: WorkStateReplyHand
   return true
 }
 
+/** What to do with the work mode replies of a robot with a mop */
+export interface WorkModeReplyHandlers {
+  /** A getWorkMode reply, with the robot's work mode number */
+  onWorkMode: (mode: unknown) => void
+  /** A setWorkMode reply, once the robot has taken it */
+  onWorkModeSet: () => void
+  /** The robot refused a work mode command (it does not know it, or said no) */
+  onWorkModeRefused: (command: string, code: unknown) => void
+}
+
+/**
+ * Hand the getWorkMode and setWorkMode replies to the accessory. The stable
+ * library has no handling for these commands (the alpha one does), so it would
+ * treat the replies as unknown messages. Everything else goes on to the
+ * library, and this wraps whatever handleMessage is already there, so it
+ * works alongside routeWorkStateReplies.
+ *
+ * @param ecovacs the library's protocol object (`loadedDevice.ecovacs`)
+ * @returns whether the replies could be routed
+ */
+export function routeWorkModeReplies(ecovacs: any, handlers: WorkModeReplyHandlers): boolean {
+  if (!ecovacs || typeof ecovacs.handleMessage !== 'function') {
+    return false
+  }
+  const handleMessage = ecovacs.handleMessage.bind(ecovacs)
+  ecovacs.handleMessage = (topic: string, message: any, type = 'incoming') => {
+    const name = String(topic)
+    if (type === 'response' && (name === 'getWorkMode' || name === 'setWorkMode')) {
+      let parsed: any
+      try {
+        parsed = typeof message === 'string'
+          ? JSON.parse(message)
+          : message
+      } catch {
+        return handleMessage(topic, message, type)
+      }
+      const code = parsed?.body?.code
+      if (code !== 0) {
+        handlers.onWorkModeRefused(name, code)
+      } else if (name === 'getWorkMode') {
+        handlers.onWorkMode(parsed.body.data?.mode)
+      } else {
+        handlers.onWorkModeSet()
+      }
+      return
+    }
+    return handleMessage(topic, message, type)
+  }
+  return true
+}
+
 /** Whether this Node.js can unpack a getMapSet_V2 room list (zstd, Node.js 22.15+) */
 export function canReadRoomList(): boolean {
   return typeof (zlib as any).zstdDecompressSync === 'function'
