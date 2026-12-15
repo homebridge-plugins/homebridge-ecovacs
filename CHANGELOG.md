@@ -2,6 +2,12 @@
 
 All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be documented in this file.
 
+## v8.5.1 (Pending Release)
+
+### Changed
+
+- fix(deps): pin ecovacs-deebot to 0.9.6-beta.12, which the yeedi fix needs (#161)
+
 ## v8.5.0 (2026-12-13)
 
 ### Changed
