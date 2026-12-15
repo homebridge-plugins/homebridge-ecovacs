@@ -1170,6 +1170,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         countries[this.config.countryCode].continent,
       )
       this.applyUnknownModelDefaults(loadedDevice, device.nick || device.did)
+      this.logModel(loadedDevice, device.nick || device.did)
 
       // Get the cached accessory or add to Homebridge if it doesn't exist
       const accessory
@@ -1676,6 +1677,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         countries[this.config.countryCode].continent,
       )
       const unlisted = this.applyUnknownModelDefaults(loadedDevice, dName)
+      this.logModel(loadedDevice, dName)
       // Set below, once the refresh is set up
       let onWorkStateEnabled = () => {}
 
@@ -1783,6 +1785,27 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
     } catch (err) {
       this.log.debug('[%s] Could not check the model: %s.', dName, parseError(err))
       return false
+    }
+  }
+
+  /**
+   * Say which model and device class the library sees, and which command style
+   * it picked. A robot sent the wrong style connects and reports its battery,
+   * but ignores every command, and nothing else in the log shows why (#161)
+   */
+  logModel(loadedDevice: any, dName: string): void {
+    try {
+      this.log(
+        '[%s] Model \'%s\' (class %s), using the %s commands.',
+        dName,
+        loadedDevice.deviceModel,
+        loadedDevice.deviceClass,
+        loadedDevice.is950type_V2?.()
+          ? 'newer V2'
+          : 'older V1',
+      )
+    } catch (err) {
+      this.log.debug('[%s] Could not read the model: %s.', dName, parseError(err))
     }
   }
 

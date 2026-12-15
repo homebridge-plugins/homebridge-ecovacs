@@ -19,7 +19,7 @@
  *   rvcRunMode.changeToMode (1=Cleaning) → run('Clean' | 'Clean_V2')
  *   rvcRunMode.changeToMode (0=Idle) → run('Charge')
  *   rvcOperationalState.pause → run('Pause')
- *   rvcOperationalState.resume → run('Clean' | 'Clean_V2')
+ *   rvcOperationalState.resume → run('Resume'), or clean_V2 resume for getWorkState robots
  *   rvcOperationalState.goHome → run('Charge')
  *   identify.identify → run('PlaySound')
  */
@@ -373,15 +373,15 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
         return
       }
       this.logDebug('Device ready — requesting initial state.')
-      control.run('GetBatteryState')
-      control.run('GetChargeState')
+      this.runCommand('GetBatteryState')
+      this.runCommand('GetChargeState')
       if (this.workStateMode === 'off') {
-        control.run(this.isV2 ? 'GetCleanState_V2' : 'GetCleanState')
+        this.runCommand(this.isV2 ? 'GetCleanState_V2' : 'GetCleanState')
       } else {
         this.probeWorkState()
       }
-      control.run('GetCleanSpeed')
-      control.run('GetMaps')
+      this.runCommand('GetCleanSpeed')
+      this.runCommand('GetMaps')
     })
 
     control.on('CleanReport', (newVal: string) => void this.onCleanReport(newVal))
@@ -470,7 +470,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
 
       // Request full info for each area
       Object.values(data.mapSpotAreas).forEach((area: any) => {
-        control.run('GetSpotAreaInfo', data.mapID, area.mapSpotAreaID)
+        this.runCommand('GetSpotAreaInfo', data.mapID, area.mapSpotAreaID)
       })
     })
 
@@ -490,7 +490,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     })
 
     // Trigger map discovery after connecting
-    control.run('GetMaps')
+    this.runCommand('GetMaps')
 
     this.logInfo('Connected to device control — Matter state updates active.')
   }
@@ -511,7 +511,24 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       this.logWarn(`Cannot send '${name}' with this library version`)
       return
     }
+    const detail = Object.keys(payload).length > 0
+      ? `: ${JSON.stringify(payload)}`
+      : ''
+    this.logDebug(`${platformLang.sendCmd} [${name}${detail}]`)
     this.control.sendCommand(new Generic(name, payload))
+  }
+
+  /**
+   * Send a library command, naming it in the debug log first. The command name
+   * shows which style the robot was sent (Clean or Clean_V2), which is the
+   * first thing to check when a robot ignores a start (#161)
+   */
+  private runCommand(command: string, ...args: unknown[]): void {
+    const detail = args.length > 0
+      ? `: ${args.join(', ')}`
+      : ''
+    this.logDebug(`${platformLang.sendCmd} [${command}${detail}]`)
+    this.control?.run(command, ...args)
   }
 
   /** Ask for the robot's state; answers come to {@link applyWorkState} */
@@ -538,7 +555,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       return
     }
     this.workStateMode = 'off'
-    this.control?.run(this.isV2 ? 'GetCleanState_V2' : 'GetCleanState')
+    this.runCommand(this.isV2 ? 'GetCleanState_V2' : 'GetCleanState')
     this.onMapsAwaitingProbe()
   }
 
@@ -628,7 +645,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       if (this.workStateMode === 'on') {
         this.requestMapSetV2(m.mapID)
       } else {
-        this.control.run('GetSpotAreas', m.mapID)
+        this.runCommand('GetSpotAreas', m.mapID)
       }
     })
     // Send the maps now, so a deleted map goes and a new one with no rooms yet
@@ -787,13 +804,13 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     }
     switch (request.newMode) {
       case 0: // Idle → go home
-        this.control.run('Charge')
+        this.runCommand('Charge')
         break
       case 1: // Cleaning → clean the selected areas, or everywhere if none
         await this.startCleaning()
         break
       case 2: // Mapping (not all devices support this – send auto clean as fallback)
-        this.control.run(this.isV2 ? 'Clean_V2' : 'Clean')
+        this.runCommand(this.isV2 ? 'Clean_V2' : 'Clean')
         break
       default:
         this.logWarn(`unsupported run mode: ${request.newMode}`)
@@ -810,7 +827,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       this.logWarn(`unsupported clean mode: ${request.newMode}`)
       return
     }
-    this.control.run('SetCleanSpeed', speed)
+    this.runCommand('SetCleanSpeed', speed)
   }
 
   private async handlePause(): Promise<void> {
@@ -821,7 +838,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     if (this.workStateMode === 'on') {
       this.sendNamedCommand('clean_V2', { act: 'pause' })
     } else {
-      this.control.run('Pause')
+      this.runCommand('Pause')
     }
     await this.updateOperationalState(2) // Paused
   }
@@ -834,7 +851,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     if (this.workStateMode === 'on') {
       this.sendNamedCommand('clean_V2', { act: 'resume' })
     } else {
-      this.control.run('Resume')
+      this.runCommand('Resume')
     }
     await this.updateRunMode(1) // Cleaning
     await this.updateOperationalState(1) // Running
@@ -852,7 +869,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       this.sendNamedCommand('clean_V2', { act: 'stop' })
       await new Promise(resolve => setTimeout(resolve, 1500))
     }
-    this.control.run('Charge')
+    this.runCommand('Charge')
     await this.updateRunMode(0) // Idle
     await this.updateOperationalState(64) // SeekingCharger
   }
@@ -874,7 +891,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     const selectedAreaIds = (await this.readState('serviceArea'))?.selectedAreas ?? []
     if (selectedAreaIds.length === 0) {
       this.logDebug('No areas selected — starting full auto clean.')
-      this.control.run(this.isV2 ? 'Clean_V2' : 'Clean')
+      this.runCommand(this.isV2 ? 'Clean_V2' : 'Clean')
       return
     }
 
@@ -928,9 +945,9 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
         router: 'plan',
       })
     } else if (this.isV2) {
-      this.control.run('SpotArea_V2', areaCommand)
+      this.runCommand('SpotArea_V2', areaCommand)
     } else {
-      this.control.run('SpotArea', 'start', areaCommand)
+      this.runCommand('SpotArea', 'start', areaCommand)
     }
   }
 
@@ -969,7 +986,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       // The 'CurrentMapMID' listener in connectControl updates currentMapId
       // first, as it was registered earlier
       this.control.once('CurrentMapMID', done)
-      this.control.run('GetMaps')
+      this.runCommand('GetMaps')
     })
   }
 
@@ -990,7 +1007,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     if (!this.isDeviceReady()) {
       return
     }
-    this.control.run('PlaySound', 30) // Play "I'm here"
+    this.runCommand('PlaySound', 30) // Play "I'm here"
   }
 
   // ──────────────────────────────────────────────────────────────────────────

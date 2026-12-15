@@ -728,3 +728,32 @@ describe('ecovacsRoboticVacuumAccessory identify', () => {
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('not ready'))
   })
 })
+
+describe('ecovacsRoboticVacuumAccessory command logging (#161)', () => {
+  it('names the clean command it sends, so the command style shows in the debug log', async () => {
+    for (const [isV2, command] of [
+      [true, 'Clean_V2'],
+      [false, 'Clean'],
+    ] as const) {
+      const { vacuum, control, log } = makeVacuum(isV2)
+      await vacuum.markRegistered()
+      Object.assign(control, { is_ready: true })
+      log.debug.mockClear()
+
+      await (vacuum as any).handlers.rvcRunMode.changeToMode({ newMode: 1 })
+
+      expect(control.run).toHaveBeenCalledWith(command)
+      expect(log.debug).toHaveBeenCalledWith(`[Deebot] sending update [${command}]`)
+    }
+  })
+
+  it('names the arguments of a command too', async () => {
+    const { vacuum, control, log } = makeVacuum()
+    await vacuum.markRegistered()
+    Object.assign(control, { is_ready: true })
+
+    await (vacuum as any).handlers.rvcCleanMode.changeToMode({ newMode: 4 })
+
+    expect(log.debug).toHaveBeenCalledWith('[Deebot] sending update [SetCleanSpeed: 4]')
+  })
+})

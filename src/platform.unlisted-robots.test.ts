@@ -164,3 +164,30 @@ describe('unlisted robots', () => {
     expect(sentNames(device)).not.toContain('getWorkState')
   })
 })
+
+describe('start-up model line (#161)', () => {
+  it('names the model, the class and the command style of every robot', () => {
+    const listed = makeDevice('aaxesz', true)
+    listed.deviceModel = 'yeedi vac 2 pro'
+    const platform = makePlatform(listed)
+    expect(platform.log).toHaveBeenCalledWith(
+      '[%s] Model \'%s\' (class %s), using the %s commands.',
+      'T90',
+      'yeedi vac 2 pro',
+      'aaxesz',
+      'newer V2',
+    )
+  })
+
+  it('says when a robot is sent the older commands', () => {
+    // Yeedi Floor 3 Station: the alpha library lists it as V1, so it stays V1
+    const platform = makePlatform(makeDevice('t6kipw'))
+    expect(platform.log).toHaveBeenCalledWith(
+      '[%s] Model \'%s\' (class %s), using the %s commands.',
+      'T90',
+      'DEEBOT T90 MAX PRO OMNI',
+      't6kipw',
+      'older V1',
+    )
+  })
+})
