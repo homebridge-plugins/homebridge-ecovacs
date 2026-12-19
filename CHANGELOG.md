@@ -2,7 +2,7 @@
 
 All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be documented in this file.
 
-## v8.5.1 (Pending Release)
+## v8.5.1 (2026-12-19)
 
 ### Changed
 
