@@ -8,6 +8,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 
 - fix(deps): pin ecovacs-deebot to 0.9.6-beta.12, which the yeedi fix needs (#161)
 - fix: log the robot's model, device class and command style at startup (#161)
+- chore(deps): dependency updates
 
 ## v8.5.0 (2026-12-13)
 
