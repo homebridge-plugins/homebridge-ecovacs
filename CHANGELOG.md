@@ -7,6 +7,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 ### Changed
 
 - chore(deps): dependency updates
+- fix: say what a valid country code looks like when the one entered is wrong (#342)
 
 ## v8.5.1 (2026-12-19)
 
