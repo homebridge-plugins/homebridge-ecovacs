@@ -22,7 +22,7 @@
       },
       "countryCode": {
         "title": "Country Code",
-        "description": "Two-letter country code which you can find <a href=\"https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Country-Codes\" target=\"_blank\">here</a>.",
+        "description": "The two letters for your country, for example US, which you can find <a href=\"https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Country-Codes\" target=\"_blank\">here</a>.",
         "type": "string"
       },
       "username": {

@@ -56,7 +56,7 @@ export default {
   initialising: 'Initialising plugin',
   inMsgFail: 'receiving message update failed as',
   inRdyFail: 'receiving ready update failed as',
-  invalidCCode: 'Invalid country code',
+  invalidCCode: 'Invalid country code, use the two letters for your country, for example US',
   invalidPassword: 'Invalid password',
   invalidUsername: 'Invalid username',
   loginBorrowed: 'Logged in using the newer version of the ecovacs-deebot library, as Ecovacs no longer accepts logins from the stable version for this account. Devices continue to run on the stable version as normal',
