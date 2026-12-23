@@ -7,6 +7,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 ### Changed
 
 - fix: say what a valid country code looks like when the one entered is wrong (#342)
+- docs(ui): say on the support tab that matter is supported
 
 ## v8.5.1 (2026-12-19)
 
