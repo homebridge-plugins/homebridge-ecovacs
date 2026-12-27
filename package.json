@@ -81,9 +81,9 @@
     "@antfu/eslint-config": "^10.0.0",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
-    "homebridge": "^2.5.1",
+    "homebridge": "^2.6.0",
     "nodemon": "^3.1.14",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.6",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
