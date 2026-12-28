@@ -775,6 +775,65 @@ describe('ecovacsRoboticVacuumAccessory robots that report through getWorkState'
   })
 })
 
+describe('ecovacsRoboticVacuumAccessory commands it cannot carry out', () => {
+  class InvalidInState extends Error {}
+
+  const commands: [string, string, unknown?][] = [
+    [
+      'rvcRunMode',
+      'changeToMode',
+      { newMode: 0 },
+    ],
+    [
+      'rvcRunMode',
+      'changeToMode',
+      { newMode: 1 },
+    ],
+    [
+      'rvcCleanMode',
+      'changeToMode',
+      { newMode: 3 },
+    ],
+    ['rvcOperationalState', 'pause'],
+    ['rvcOperationalState', 'resume'],
+    ['rvcOperationalState', 'goHome'],
+  ]
+
+  it('refuses every command while the robot is not ready, and sends and changes nothing', async () => {
+    for (const [cluster, command, request] of commands) {
+      const { vacuum, control, log, updateAccessoryState } = makeVacuum()
+      await vacuum.markRegistered()
+      ;(vacuum as any).api.matter.status = { InvalidInState }
+      control.run.mockClear()
+      updateAccessoryState.mockClear()
+
+      const answer = (vacuum as any).handlers[cluster][command](request)
+
+      await expect(answer, `${cluster}.${command}`).rejects.toBeInstanceOf(InvalidInState)
+      expect(control.run).not.toHaveBeenCalled()
+      expect(updateAccessoryState).not.toHaveBeenCalled()
+      expect(log.warn).toHaveBeenCalledTimes(1)
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('not ready'))
+    }
+  })
+
+  it('refuses before the robot is connected, also on a Homebridge without Matter statuses', async () => {
+    const { vacuum } = makeVacuum()
+    ;(vacuum as any).control = null
+    await expect((vacuum as any).handlers.rvcOperationalState.pause()).rejects.toThrow('not yet connected')
+  })
+
+  it('refuses a mode the robot does not have', async () => {
+    const { vacuum, control } = makeVacuum(false)
+    Object.assign(control, { is_ready: true })
+    control.run.mockClear()
+    // Max+ is only on the newer robots
+    await expect((vacuum as any).handlers.rvcCleanMode.changeToMode({ newMode: 4 })).rejects.toThrow('unsupported clean mode')
+    await expect((vacuum as any).handlers.rvcRunMode.changeToMode({ newMode: 9 })).rejects.toThrow('unsupported run mode')
+    expect(control.run).not.toHaveBeenCalled()
+  })
+})
+
 describe('ecovacsRoboticVacuumAccessory identify', () => {
   it('plays a sound when identify is requested with a non-zero identifyTime', async () => {
     const { vacuum, control } = makeVacuum()

@@ -11,6 +11,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - fix: do not show a fault in home for a cleared error, a finished clean or a lost connection
 - fix: show the freeClean, entrust and qcClean cleaning types as cleaning
 - fix(matter): end the clean before going home when the run mode is set to idle
+- fix(matter): refuse a command the robot cannot take, instead of showing it as done
 
 ## v8.5.2 (2026-12-27)
 

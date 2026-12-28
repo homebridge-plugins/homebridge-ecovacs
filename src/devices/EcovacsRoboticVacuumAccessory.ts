@@ -798,9 +798,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
 
   private async handleChangeRunMode(request: MatterRequests.ChangeToMode): Promise<void> {
     this.logInfo(`rvcRunMode.changeToMode → ${request.newMode}`)
-    if (!this.isDeviceReady()) {
-      return
-    }
+    this.requireDeviceReady()
     switch (request.newMode) {
       case 0: // Idle → go home
         await this.sendHome()
@@ -812,28 +810,23 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
         this.runCommand(this.isV2 ? 'Clean_V2' : 'Clean')
         break
       default:
-        this.logWarn(`unsupported run mode: ${request.newMode}`)
+        throw this.cannotRun(`unsupported run mode: ${request.newMode}`)
     }
   }
 
   private async handleChangeCleanMode(request: MatterRequests.ChangeToMode): Promise<void> {
     this.logInfo(`rvcCleanMode.changeToMode → ${request.newMode}`)
-    if (!this.isDeviceReady()) {
-      return
-    }
+    this.requireDeviceReady()
     const speed = MODE_TO_SPEED[request.newMode]
     if (speed === undefined || (!this.isV2 && ![0, 3].includes(request.newMode))) {
-      this.logWarn(`unsupported clean mode: ${request.newMode}`)
-      return
+      throw this.cannotRun(`unsupported clean mode: ${request.newMode}`)
     }
     this.runCommand('SetCleanSpeed', speed)
   }
 
   private async handlePause(): Promise<void> {
     this.logInfo('rvcOperationalState.pause')
-    if (!this.isDeviceReady()) {
-      return
-    }
+    this.requireDeviceReady()
     if (this.workStateMode === 'on') {
       this.sendNamedCommand('clean_V2', { act: 'pause' })
     } else {
@@ -844,9 +837,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
 
   private async handleResume(): Promise<void> {
     this.logInfo('rvcOperationalState.resume')
-    if (!this.isDeviceReady()) {
-      return
-    }
+    this.requireDeviceReady()
     if (this.workStateMode === 'on') {
       this.sendNamedCommand('clean_V2', { act: 'resume' })
     } else {
@@ -858,9 +849,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
 
   private async handleGoHome(): Promise<void> {
     this.logInfo('rvcOperationalState.goHome')
-    if (!this.isDeviceReady()) {
-      return
-    }
+    this.requireDeviceReady()
     await this.sendHome()
     await this.updateRunMode(0) // Idle
     await this.updateOperationalState(64) // SeekingCharger
@@ -1104,15 +1093,35 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     return renewDeviceToken(this.control, token)
   }
 
-  private isDeviceReady(): boolean {
+  /** Why the robot cannot take a command right now, or undefined if it can */
+  private notReadyReason(): string | undefined {
     if (!this.control) {
-      this.logWarn('command ignored – device not yet connected')
-      return false
+      return 'command ignored – device not yet connected'
     }
     if (!this.control.is_ready) {
-      this.logWarn('command ignored – device not ready')
+      return 'command ignored – device not ready'
+    }
+    return undefined
+  }
+
+  private isDeviceReady(): boolean {
+    const reason = this.notReadyReason()
+    if (reason) {
+      this.logWarn(reason)
       return false
     }
     return true
+  }
+
+  /**
+   * Refuse a command the robot cannot take yet. A handler that just returned
+   * told Homebridge the command was carried out, so Home showed a clean that
+   * never started.
+   */
+  private requireDeviceReady(): void {
+    const reason = this.notReadyReason()
+    if (reason) {
+      throw this.cannotRun(reason)
+    }
   }
 }
