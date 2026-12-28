@@ -707,6 +707,35 @@ describe('ecovacsRoboticVacuumAccessory robots that report through getWorkState'
     expect(control.run).toHaveBeenCalledWith('Charge')
   })
 
+  it('ends the run first when the run mode is set to Idle too', async () => {
+    const { vacuum, control } = await makeWorkStateVacuum()
+    vi.useFakeTimers()
+    try {
+      const done = (vacuum as any).handlers.rvcRunMode.changeToMode({ newMode: 0 })
+      expect(sent(control).at(-1)).toMatchObject({
+        name: 'clean_V2',
+        args: { act: 'stop' },
+      })
+      expect(control.run).not.toHaveBeenCalledWith('Charge')
+      await vi.advanceTimersByTimeAsync(2000)
+      await done
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(control.run).toHaveBeenCalledWith('Charge')
+  })
+
+  it('still sends only Charge for Idle to a robot of the usual kind', async () => {
+    const { vacuum, control } = makeVacuum()
+    Object.assign(control, {
+      is_ready: true,
+      sendCommand: vi.fn(),
+    })
+    await (vacuum as any).handlers.rvcRunMode.changeToMode({ newMode: 0 })
+    expect(control.run).toHaveBeenCalledWith('Charge')
+    expect((control as any).sendCommand).not.toHaveBeenCalled()
+  })
+
   it('cleans a room with the freeClean type', async () => {
     const { vacuum, control, state } = await makeWorkStateVacuum()
     vacuum.applyMapSetV2({

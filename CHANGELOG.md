@@ -10,6 +10,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - fix: give running robots the renewed login token, so commands keep working after a week
 - fix: do not show a fault in home for a cleared error, a finished clean or a lost connection
 - fix: show the freeClean, entrust and qcClean cleaning types as cleaning
+- fix(matter): end the clean before going home when the run mode is set to idle
 
 ## v8.5.2 (2026-12-27)
 

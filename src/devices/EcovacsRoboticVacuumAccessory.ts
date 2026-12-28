@@ -17,10 +17,10 @@
  *
  * Handler mapping (Matter → Ecovacs commands):
  *   rvcRunMode.changeToMode (1=Cleaning) → run('Clean' | 'Clean_V2')
- *   rvcRunMode.changeToMode (0=Idle) → run('Charge')
+ *   rvcRunMode.changeToMode (0=Idle) → run('Charge'), after clean_V2 stop for getWorkState robots
  *   rvcOperationalState.pause → run('Pause')
  *   rvcOperationalState.resume → run('Resume'), or clean_V2 resume for getWorkState robots
- *   rvcOperationalState.goHome → run('Charge')
+ *   rvcOperationalState.goHome → the same as Idle
  *   identify.identify → run('PlaySound')
  */
 
@@ -803,7 +803,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     }
     switch (request.newMode) {
       case 0: // Idle → go home
-        this.runCommand('Charge')
+        await this.sendHome()
         break
       case 1: // Cleaning → clean the selected areas, or everywhere if none
         await this.startCleaning()
@@ -861,6 +861,13 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     if (!this.isDeviceReady()) {
       return
     }
+    await this.sendHome()
+    await this.updateRunMode(0) // Idle
+    await this.updateOperationalState(64) // SeekingCharger
+  }
+
+  /** End the run and send the robot to its dock */
+  private async sendHome(): Promise<void> {
     if (this.workStateMode === 'on') {
       // Charge alone only parks the run on these robots - it stays paused on
       // the dock and blocks the next start - so end it first, as the app's
@@ -869,8 +876,6 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       await new Promise(resolve => setTimeout(resolve, 1500))
     }
     this.runCommand('Charge')
-    await this.updateRunMode(0) // Idle
-    await this.updateOperationalState(64) // SeekingCharger
   }
 
   /**
