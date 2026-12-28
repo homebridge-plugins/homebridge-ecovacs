@@ -30,6 +30,7 @@ import process from 'node:process'
 
 import { harmlessError } from '../utils/device-errors.js'
 import { renewDeviceToken } from '../utils/device-token.js'
+import { isCleaningReport } from '../utils/functions.js'
 import platformLang from '../utils/lang-en.js'
 import { canReadRoomList, decodeMapSetV2Rooms, freeCleanValue, workStateCleanReport } from '../utils/work-state-robots.js'
 import { BaseMatterAccessory } from './BaseMatterAccessory.js'
@@ -119,19 +120,6 @@ function cleanModesFor(isV2: boolean) {
 // CleanSpeed (1 silent, 2 normal, 3 high, 4 very high) to and from the modes above
 const SPEED_TO_MODE: Record<number, number> = { 1: 1, 2: 0, 3: 3, 4: 4 }
 const MODE_TO_SPEED: Record<number, number> = { 0: 2, 1: 1, 3: 3, 4: 4 }
-
-/** Ecovacs clean-state values that indicate the vacuum is actively cleaning. */
-const CLEANING_STATES = new Set([
-  'auto',
-  'clean',
-  'edge',
-  'spot',
-  'spotarea',
-  'customarea',
-  'spotareav2',
-  'customareav2',
-  'mapping',
-])
 
 export interface EcovacsDeviceInfo {
   /** Unique device ID (used for UUID generation and serial number). */
@@ -699,7 +687,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
    */
   private operationalStateNow(): number {
     const clean = this.lastCleanReport
-    if (clean && CLEANING_STATES.has(clean)) {
+    if (clean && isCleaningReport(clean)) {
       return 1 // Running
     }
     if (this.lastChargeState === 'charging') {

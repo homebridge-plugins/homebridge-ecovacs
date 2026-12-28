@@ -25,7 +25,7 @@ import platformConsts from './utils/constants.js'
 import platformChars from './utils/custom-chars.js'
 import { harmlessError } from './utils/device-errors.js'
 import { renewDeviceToken } from './utils/device-token.js'
-import { matterPollInterval, parseError, sleep } from './utils/functions.js'
+import { isCleaningReport, matterPollInterval, parseError, sleep } from './utils/functions.js'
 import platformLang from './utils/lang-en.js'
 import { quietEcovacsEventLogging } from './utils/quiet-library-logging.js'
 import { RiskLogin } from './utils/risk-login.js'
@@ -2341,17 +2341,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
           .getService('Clean')
           ?.updateCharacteristic(
             this.hapChar.On,
-            [
-              'auto',
-              'clean',
-              'edge',
-              'spot',
-              'spotarea',
-              'customarea',
-              'spotareav2',
-              'customareav2',
-              'mapping',
-            ].includes(newVal.toLowerCase().replace(/[^a-z0-9]+/g, '')),
+            isCleaningReport(newVal),
           )
 
         // Log the change

@@ -505,6 +505,27 @@ describe('ecovacsRoboticVacuumAccessory room list checks (#328)', () => {
   })
 })
 
+describe('ecovacsRoboticVacuumAccessory cleaning types', () => {
+  it('shows every cleaning type of the newer robots as running', async () => {
+    for (const report of [
+      'auto',
+      'spot_area',
+      'custom_area',
+      'freeClean',
+      'entrust',
+      'qcClean',
+    ]) {
+      const { vacuum, control, state } = makeVacuum()
+      await vacuum.markRegistered()
+      control.emit('CleanReport', report)
+      control.emit('ChargeState', 'idle')
+      await settle()
+      expect(state.rvcOperationalState?.operationalState, report).toBe(1) // Running
+      expect(state.rvcRunMode?.currentMode, report).toBe(1) // Cleaning
+    }
+  })
+})
+
 describe('ecovacsRoboticVacuumAccessory unanswered status queries', () => {
   it('does not show a cleaning robot as faulty when a status query times out', async () => {
     const { vacuum, control, state } = makeVacuum()

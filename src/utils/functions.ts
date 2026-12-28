@@ -46,4 +46,27 @@ function matterPollInterval(configured?: number): number {
   return DEFAULT_MATTER_POLL_INTERVAL
 }
 
-export { DEFAULT_MATTER_POLL_INTERVAL, matterPollInterval, parseError, sleep }
+// The CleanReport values that mean the robot is cleaning, in the form
+// isCleaningReport compares them. The library passes on the clean type of the
+// robot, and newer ones have types of their own: freeClean, entrust and qcClean
+const CLEANING_REPORTS = new Set([
+  'auto',
+  'clean',
+  'edge',
+  'spot',
+  'spotarea',
+  'customarea',
+  'spotareav2',
+  'customareav2',
+  'freeclean',
+  'entrust',
+  'qcclean',
+  'mapping',
+])
+
+/** Whether a CleanReport from the robot means it is cleaning */
+function isCleaningReport(report: string): boolean {
+  return CLEANING_REPORTS.has(report.toLowerCase().replace(/[^a-z0-9]+/g, ''))
+}
+
+export { DEFAULT_MATTER_POLL_INTERVAL, isCleaningReport, matterPollInterval, parseError, sleep }
