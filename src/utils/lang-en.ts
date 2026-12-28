@@ -76,6 +76,8 @@ export default {
   sentMsg: 'sent message',
   skippingValue: 'skipping old value as new value noticed',
   sessionCached: 'Reusing the saved Ecovacs login session from a previous start',
+  sessionDeviceFail: 'Could not give the renewed Ecovacs login session to this device:',
+  sessionReconnect: 'Connecting again with the renewed Ecovacs login session',
   sessionRenewed: 'The Ecovacs login session has been renewed before its expiry',
   sessionRenewFail: 'Could not renew the Ecovacs login session in the background, the current session continues:',
   sessionStale: 'The saved Ecovacs login session was not accepted, logging in freshly',

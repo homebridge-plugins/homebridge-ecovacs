@@ -23,6 +23,7 @@ import { EcovacsRoboticVacuumAccessory } from './devices/index.js'
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js'
 import platformConsts from './utils/constants.js'
 import platformChars from './utils/custom-chars.js'
+import { renewDeviceToken } from './utils/device-token.js'
 import { matterPollInterval, parseError, sleep } from './utils/functions.js'
 import platformLang from './utils/lang-en.js'
 import { quietEcovacsEventLogging } from './utils/quiet-library-logging.js'
@@ -892,9 +893,10 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       }
       // Adopt the renewed session for anything created from here on, and save
       // it so the next restart starts from a fresh session, not a dying one.
-      // Device connections already running keep their own established sessions
+      // Robots already running hold their own copy of the token
       this.ecovacsAPI.uid = verifier.uid
       this.ecovacsAPI.user_access_token = verifier.user_access_token
+      this.renewDeviceTokens(verifier.user_access_token)
       const credentials = verifier.getCredentials?.() ?? {}
       await this.saveSessionCache(
         verifier.uid,
@@ -912,6 +914,26 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       this.sessionRefreshTimer = setTimeout(() => this.quietSessionRefresh(), 12 * 60 * 60 * 1000)
       this.sessionRefreshTimer.unref?.()
     }
+  }
+
+  /** Give every running robot the renewed token (see renewDeviceToken) */
+  renewDeviceTokens(token: string): void {
+    const renew = (name: string, renewOne: () => boolean) => {
+      try {
+        if (renewOne()) {
+          this.log.debug('[%s] %s.', name, platformLang.sessionReconnect)
+        }
+      } catch (err) {
+        // One robot must not stop the others, or the renewal itself
+        this.log.debug('[%s] %s %s.', name, platformLang.sessionDeviceFail, parseError(err))
+      }
+    }
+    devicesInHB.forEach((accessory) => {
+      renew(accessory.displayName, () => renewDeviceToken(accessory.control, token))
+    })
+    this.matterVacuumMap.forEach((vacuum) => {
+      renew(vacuum.displayName, () => vacuum.renewToken(token))
+    })
   }
 
   async clearSessionCache(): Promise<void> {

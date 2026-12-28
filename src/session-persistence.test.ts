@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { EcovacsRoboticVacuumAccessory } from './devices/index.js'
 import { EcovacsPlatform } from './platform.js'
 
 /**
@@ -160,6 +161,94 @@ describe('saving a renewed session', () => {
 
     expect(store.get('ecovacs_session').token).toBe('token-2')
     expect(store.get('ecovacs_session').usedCode).toBe('123456')
+  })
+})
+
+describe('what a renewal does for robots already running', () => {
+  it('gives each of them the new token, even when one of them fails', async () => {
+    vi.useFakeTimers()
+    const platform = makePlatform()
+    platform.config = {
+      username: 'a@b.c',
+      password: 'pw',
+      countryCode: 'GB',
+      useYeedi: true,
+    }
+    platform.api = {
+      hap: {
+        uuid: {
+          generate: () => 'uuid',
+        },
+      },
+    }
+    platform.ecovacsAPI = { uid: 'uid', user_access_token: 'old-token' }
+    const makeControl = () => ({
+      is_ready: true,
+      user_access_token: 'old-token',
+      ecovacs: {
+        secret: 'old-token',
+        client: {
+          options: { password: 'old-token' },
+          disconnecting: false,
+          reconnect: vi.fn(),
+        },
+      },
+    })
+
+    // a HAP robot whose closed connection cannot be opened, then a good one
+    const [broken, hap, matter] = [
+      makeControl(),
+      makeControl(),
+      makeControl(),
+    ]
+    broken.ecovacs.client.disconnecting = true
+    broken.ecovacs.client.reconnect.mockImplementation(() => {
+      throw new Error('no socket')
+    })
+    platform.configureAccessory({
+      UUID: 'broken',
+      displayName: 'Broken',
+      getService: () => undefined,
+      control: broken,
+    })
+    platform.configureAccessory({
+      UUID: 'hap',
+      displayName: 'Upstairs',
+      getService: () => undefined,
+      control: hap,
+    })
+    const vacuum: any = Object.create(EcovacsRoboticVacuumAccessory.prototype)
+    vacuum.control = matter
+    platform.matterVacuumMap = new Map([
+      ['matter', vacuum],
+    ])
+
+    vi.doMock('ecovacs-deebot-alpha', () => ({
+      EcoVacsAPI: class {
+        static getDeviceId() { return 'device' }
+        static md5() { return 'hash' }
+        authDomain = 'yeedi.com'
+        uid = ''
+        user_access_token = ''
+        async connect() {
+          this.uid = 'uid'
+          this.user_access_token = 'new-token'
+        }
+      },
+    }))
+
+    await platform.quietSessionRefresh()
+
+    expect(platform.ecovacsAPI.user_access_token).toBe('new-token')
+    for (const control of [broken, hap, matter]) {
+      expect(control.ecovacs.secret).toBe('new-token')
+    }
+    expect(hap.ecovacs.client.reconnect).not.toHaveBeenCalled()
+    expect(platform.log.debug).toHaveBeenCalledWith('[%s] %s %s.', 'Broken', expect.any(String), expect.stringContaining('no socket'))
+    // the renewal itself still counts as done, so no early retry is queued
+    expect(platform.sessionRefreshTimer).toBeUndefined()
+    vi.useRealTimers()
+    vi.doUnmock('ecovacs-deebot-alpha')
   })
 })
 

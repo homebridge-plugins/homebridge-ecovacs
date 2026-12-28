@@ -28,6 +28,7 @@ import type { API, Logger, MatterRequests } from 'homebridge'
 
 import process from 'node:process'
 
+import { renewDeviceToken } from '../utils/device-token.js'
 import platformLang from '../utils/lang-en.js'
 import { canReadRoomList, decodeMapSetV2Rooms, freeCleanValue, workStateCleanReport } from '../utils/work-state-robots.js'
 import { BaseMatterAccessory } from './BaseMatterAccessory.js'
@@ -1093,6 +1094,11 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     if (this.control?.is_ready) {
       this.control.disconnect()
     }
+  }
+
+  /** Give the robot the renewed login token; returns whether it had to connect again */
+  public renewToken(token: string): boolean {
+    return renewDeviceToken(this.control, token)
   }
 
   private isDeviceReady(): boolean {
