@@ -4,6 +4,8 @@ import { join } from 'node:path'
 
 import { HomebridgePluginUiServer } from '@homebridge/plugin-ui-utils'
 
+import { qrCodeSvg } from './qr-code.js'
+
 const PLUGIN_NAME = '@homebridge-plugins/homebridge-ecovacs'
 
 /**
@@ -24,7 +26,7 @@ class PluginUiServer extends HomebridgePluginUiServer {
     super()
 
     /**
-     * Returns commissioning data (qrCode, manualPairingCode, commissioned, etc.)
+     * Returns commissioning data (qrSvg, manualPairingCode, commissioned, etc.)
      * for every external Matter accessory registered by this plugin.
      * Payload: { uuid: string } — if provided, filters to that UUID.
      */
@@ -89,7 +91,7 @@ class PluginUiServer extends HomebridgePluginUiServer {
             serialNumber: acc.serialNumber,
             manufacturer: acc.manufacturer,
             model: acc.model,
-            qrCode: commissioning.qrCode || null,
+            qrSvg: qrCodeSvg(commissioning.qrCode),
             manualPairingCode: commissioning.manualPairingCode || null,
             commissioned: commissioning.commissioned || false,
             fabricCount: commissioning.fabricCount || 0,

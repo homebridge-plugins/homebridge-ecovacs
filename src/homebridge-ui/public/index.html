@@ -594,9 +594,9 @@
                       </tbody>
                     </table>
                     ${
-                      !d.commissioned && d.qrCode
+                      !d.commissioned && d.qrSvg
                         ? `<p class="mt-2 mb-1 text-center small text-muted">Scan this QR code in the Home app or any Matter controller:</p>
-                         <p class="text-center"><img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(d.qrCode)}" alt="Matter QR code" style="width:180px;height:180px;image-rendering:pixelated;" /></p>
+                         <p class="text-center">${d.qrSvg}</p>
                          <p class="text-center small text-muted">Or use the pairing code shown above.</p>`
                         : d.commissioned
                           ? `<div class="alert alert-warning mt-2 mb-0 p-2 text-left" style="font-size:0.8rem;">
