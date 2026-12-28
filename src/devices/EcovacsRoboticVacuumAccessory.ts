@@ -28,6 +28,7 @@ import type { API, Logger, MatterRequests } from 'homebridge'
 
 import process from 'node:process'
 
+import { harmlessError } from '../utils/device-errors.js'
 import { renewDeviceToken } from '../utils/device-token.js'
 import platformLang from '../utils/lang-en.js'
 import { canReadRoomList, decodeMapSetV2Rooms, freeCleanValue, workStateCleanReport } from '../utils/work-state-robots.js'
@@ -406,10 +407,16 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
         }
         return
       }
-      // A status query that went unanswered (a short cloud or Wi-Fi drop-out)
-      // says nothing about the robot - the next poll asks again - so do not
-      // show the robot as faulty in Home for it
-      if (/Request Timeout \(command 'get/i.test(String(err))) {
+      // Some 'errors' say nothing is wrong with the robot, so do not show it as
+      // faulty in Home for them (see utils/device-errors.ts)
+      const harmless = harmlessError(err, control.errorCode)
+      if (harmless === 'cleared') {
+        // The same fault coming back later is news again
+        this.lastReportedError = ''
+        this.logDebug(`Not a fault: ${err}`)
+        return
+      }
+      if (harmless === 'unanswered') {
         this.logDebug(`No reply in time: ${err}`)
         return
       }
@@ -425,6 +432,9 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
         if (err === 'Recipient unavailable') {
           this.logWarn('Device appears to be offline.')
         }
+      }
+      if (harmless === 'offline') {
+        return
       }
       void this.updateOperationalState(3) // Error
     })

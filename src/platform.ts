@@ -23,6 +23,7 @@ import { EcovacsRoboticVacuumAccessory } from './devices/index.js'
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js'
 import platformConsts from './utils/constants.js'
 import platformChars from './utils/custom-chars.js'
+import { harmlessError } from './utils/device-errors.js'
 import { renewDeviceToken } from './utils/device-token.js'
 import { matterPollInterval, parseError, sleep } from './utils/functions.js'
 import platformLang from './utils/lang-en.js'
@@ -2650,6 +2651,18 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         return
       }
 
+      // Some 'errors' say nothing is wrong with the robot, so they must not set
+      // off the attention sensor or turn the switches off
+      const harmless = harmlessError(err, accessory.control?.errorCode)
+      if (harmless === 'cleared' || harmless === 'unanswered') {
+        if (harmless === 'cleared') {
+          // The same fault coming back later is news again
+          accessory.context.lastMsg = ''
+        }
+        accessory.logDebug(`${platformLang.notFault} [${err}]`)
+        return
+      }
+
       // Don't bother logging the same message as before
       if (accessory.context.lastMsg === err) {
         return
@@ -2658,6 +2671,10 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
 
       // Log the message sent from the device
       accessory.logWarn(`${platformLang.sentErr} [${err}]`)
+
+      if (harmless === 'offline') {
+        return
+      }
 
       // Check to see if the motion sensor is already in use
       if (accessory.cacheInUse) {

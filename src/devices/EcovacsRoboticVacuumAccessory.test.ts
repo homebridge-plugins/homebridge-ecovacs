@@ -517,6 +517,36 @@ describe('ecovacsRoboticVacuumAccessory unanswered status queries', () => {
     expect(state.rvcOperationalState?.operationalState).toBe(1) // still Running
   })
 
+  it('does not show a cleaning robot as faulty for news that is not a fault', async () => {
+    const { vacuum, control, state, log } = makeVacuum()
+    await vacuum.markRegistered()
+    control.emit('CleanReport', 'auto')
+    await settle()
+    for (const [errorCode, text] of [
+      // the library's words for the empty error code of a robot clearing its errors
+      ['-3', 'Error parsing response data'],
+      ['1021', 'Cleaning complete'],
+      ['-1', 'Received error message: MQTT server is offline or not reachable'],
+    ]) {
+      Object.assign(control, { errorCode })
+      control.emit('Error', text)
+      await settle()
+      expect(state.rvcOperationalState?.operationalState).toBe(1) // still Running
+    }
+    // a lost connection is still worth a line in the log
+    expect(log.warn).toHaveBeenCalledTimes(1)
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('MQTT server is offline'))
+  })
+
+  it('logs a fault again when it comes back after being cleared', async () => {
+    const { vacuum, control, log } = makeVacuum()
+    await vacuum.markRegistered()
+    control.emit('Error', 'Stuck: Robot is stuck')
+    control.emit('Error', 'Error parsing response data')
+    control.emit('Error', 'Stuck: Robot is stuck')
+    expect(log.warn).toHaveBeenCalledTimes(2)
+  })
+
   it('still shows a real error', async () => {
     const { vacuum, control, state } = makeVacuum()
     await vacuum.markRegistered()
@@ -688,6 +718,7 @@ describe('ecovacsRoboticVacuumAccessory robots that report through getWorkState'
     await settle()
     control.emit('Error', 'Request Timeout (command \'getBattery\')')
     control.emit('Error', 'unknown errorCode: ')
+    control.emit('Error', 'Error parsing response data')
     control.emit('Error', 'Unhandled error. (undefined)')
     await settle()
     expect(state.rvcOperationalState?.operationalState).toBe(1) // still Running

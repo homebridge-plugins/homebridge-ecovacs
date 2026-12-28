@@ -64,6 +64,7 @@ export default {
   missingCreds: 'credentials missing from config',
   noCommandForArea: 'returning no command for predefined area',
   noTypeForArea: 'returning no type for predefined area',
+  notFault: 'ignoring a message that is not a fault',
   oldCommandFound: 'Old command (<= release 5.1.0) found for predefined area',
   pluginNotConf: 'Plugin has not been configured',
   receiveCmd: 'receiving update',

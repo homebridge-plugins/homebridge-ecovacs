@@ -8,6 +8,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 
 - docs: use the new certified by homebridge badge in the readme
 - fix: give running robots the renewed login token, so commands keep working after a week
+- fix: do not show a fault in home for a cleared error, a finished clean or a lost connection
 
 ## v8.5.2 (2026-12-27)
 
