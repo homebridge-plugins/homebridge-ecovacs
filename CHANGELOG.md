@@ -13,6 +13,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - fix(matter): end the clean before going home when the run mode is set to idle
 - fix(matter): refuse a command the robot cannot take, instead of showing it as done
 - fix(ui): draw the matter qr code in the plugin, not with an outside website
+- chore(deps): dependency updates
 
 ## v8.5.2 (2026-12-27)
 
