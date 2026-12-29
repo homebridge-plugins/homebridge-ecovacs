@@ -1,7 +1,9 @@
+import { createRequire } from 'node:module'
+
 import { EcoVacsAPI } from '@homebridge-plugins/ecovacs-deebot'
 import { describe, expect, it } from 'vitest'
 
-import { harmlessError } from './device-errors.js'
+import { harmlessError, isCanvasMissing } from './device-errors.js'
 
 // What the real library sends as 'Error', with the code it holds at that moment
 async function libraryError(send: (ecovacs: any) => unknown): Promise<[string, string]> {
@@ -19,6 +21,20 @@ async function libraryError(send: (ecovacs: any) => unknown): Promise<[string, s
   await send(control.ecovacs)
   return seen!
 }
+
+describe('a map that cannot be drawn', () => {
+  it('knows that the canvas module is not installed, or not built', () => {
+    let missing: unknown
+    try {
+      createRequire(import.meta.url)('canvas')
+    } catch (err) {
+      missing = err
+    }
+    expect(isCanvasMissing(missing)).toBe(true)
+    expect(isCanvasMissing('Error: Cannot find module \'../build/Release/canvas.node\'')).toBe(true)
+    expect(isCanvasMissing('Main brush stuck')).toBe(false)
+  })
+})
 
 describe('errors that are not a fault of the robot', () => {
   it('knows a robot clearing its errors, and a finished clean', async () => {

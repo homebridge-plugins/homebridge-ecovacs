@@ -7,6 +7,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 ### Changed
 
 - fix: use our own copy of the ecovacs library, without packages with known security problems
+- fix: do not show a robot fault when a map cannot be drawn without the canvas module
 
 ## v8.5.3 (2026-12-29)
 

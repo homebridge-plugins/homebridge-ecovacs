@@ -23,7 +23,7 @@ import { EcovacsRoboticVacuumAccessory } from './devices/index.js'
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js'
 import platformConsts from './utils/constants.js'
 import platformChars from './utils/custom-chars.js'
-import { harmlessError } from './utils/device-errors.js'
+import { harmlessError, isCanvasMissing } from './utils/device-errors.js'
 import { renewDeviceToken } from './utils/device-token.js'
 import { isCleaningReport, matterPollInterval, parseError, sleep } from './utils/functions.js'
 import platformLang from './utils/lang-en.js'
@@ -2630,10 +2630,8 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       }
 
       // The optional canvas module only draws map images, which HomeKit
-      // never sees - it is commonly unbuilt on user systems (npm 12 blocks
-      // its build script), so note it once quietly rather than warn per
-      // map event
-      if (String(err).includes('canvas.node')) {
+      // never sees, so note it once quietly rather than warn per map event
+      if (isCanvasMissing(err)) {
         if (!accessory.context.canvasNoteShown) {
           accessory.context.canvasNoteShown = true
           accessory.logDebug(platformLang.canvasMissing)

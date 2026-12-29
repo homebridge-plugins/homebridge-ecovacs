@@ -23,6 +23,17 @@ const UNANSWERED = /Request Timeout \(command 'get|^Received error message: .* f
 const OFFLINE = /^(?:DNS lookup failed|Host is unreachable|Connection is interrupted|Network connectivity error): |^Received error message: MQTT (?:server is offline|client received disconnect|client error: (?!Connection refused))/
 
 /**
+ * The library draws map images with the optional canvas module, which Home never
+ * shows. It is not installed, or not built when something else installed it.
+ *
+ * @param err the text of the library's 'Error' event
+ * @returns whether it only says that canvas is not there
+ */
+export function isCanvasMissing(err: unknown): boolean {
+  return /canvas\.node|Cannot find (?:module|package) 'canvas'/.test(String(err))
+}
+
+/**
  * @param err the text of the library's 'Error' event
  * @param code the library's `errorCode`, which it sets before it sends the event
  * @returns why the error can be ignored, or undefined for a real one
