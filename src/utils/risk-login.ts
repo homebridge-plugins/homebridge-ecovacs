@@ -38,7 +38,7 @@ const require = createRequire(import.meta.url)
 /** The Ecovacs app version these requests were captured from. */
 export const RISK_LOGIN_APP_VERSION = '3.17.2'
 
-const constants = require('ecovacs-deebot-alpha/library/constants.js')
+const constants = require('@homebridge-plugins/ecovacs-deebot/alpha/library/constants.js')
 
 /** Ecovacs' reply when a verification code is wrong or has expired. */
 export class RiskCodeInvalid extends Error {}

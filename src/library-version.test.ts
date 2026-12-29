@@ -13,8 +13,8 @@ const require = createRequire(import.meta.url)
  * which it ignores. The plugin's own fallback for unknown models does not help
  * here, because 0.9.5 does know the model - it just has the wrong command style.
  */
-describe('ecovacs-deebot model list', () => {
-  const tools = require('ecovacs-deebot/library/tools.js')
+describe('model list of the library', () => {
+  const tools = require('@homebridge-plugins/ecovacs-deebot/stable/library/tools.js')
 
   it('treats the yeedi vac 2 pro (aaxesz) as a V2 model', () => {
     expect(tools.isKnownDevice('aaxesz')).toBe(true)
@@ -23,21 +23,26 @@ describe('ecovacs-deebot model list', () => {
 })
 
 /**
- * The library's npm `latest` tag points at 0.9.5, a 2023 release. The betas
- * (0.9.6-beta.x) are newer, and are the ones with the current model list. So
- * an "update everything to latest" step moves this dependency backwards, which
- * is exactly how #161 came back in v8.2.4. Pinning the exact beta, with no ^ or
- * ~ in front, stops that from happening again without anyone noticing.
+ * The library is our own copy of two versions of ecovacs-deebot. The copy in
+ * `stable` has to stay at 0.9.6-beta.12 or newer: 0.9.5, which npm calls
+ * `latest`, is from 2023 and has the wrong command style for some robots. That
+ * is how #161 came back in v8.2.4. The exact version, with no ^ or ~ in front,
+ * makes sure that a new copy is only used after a test with the plugin.
  */
-describe('ecovacs-deebot dependency', () => {
+describe('library dependency', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  const range: string = pkg.dependencies['ecovacs-deebot']
+  const range: string = pkg.dependencies['@homebridge-plugins/ecovacs-deebot']
 
   it('is pinned to an exact version, not a range', () => {
     expect(range).toMatch(/^\d+\.\d+\.\d+(?:-[\w.]+)?$/)
   })
 
   it('matches the version that is installed', () => {
-    expect(require('ecovacs-deebot/package.json').version).toBe(range)
+    expect(require('@homebridge-plugins/ecovacs-deebot/package.json').version).toBe(range)
+  })
+
+  it('has the two versions of ecovacs-deebot that the plugin was made for', () => {
+    expect(require('@homebridge-plugins/ecovacs-deebot/stable/package.json').version).toBe('0.9.6-beta.12')
+    expect(require('@homebridge-plugins/ecovacs-deebot/alpha/package.json').version).toBe('1.0.0-alpha.23')
   })
 })

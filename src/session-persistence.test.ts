@@ -223,7 +223,7 @@ describe('what a renewal does for robots already running', () => {
       ['matter', vacuum],
     ])
 
-    vi.doMock('ecovacs-deebot-alpha', () => ({
+    vi.doMock('@homebridge-plugins/ecovacs-deebot/alpha', () => ({
       EcoVacsAPI: class {
         static getDeviceId() { return 'device' }
         static md5() { return 'hash' }
@@ -248,7 +248,7 @@ describe('what a renewal does for robots already running', () => {
     // the renewal itself still counts as done, so no early retry is queued
     expect(platform.sessionRefreshTimer).toBeUndefined()
     vi.useRealTimers()
-    vi.doUnmock('ecovacs-deebot-alpha')
+    vi.doUnmock('@homebridge-plugins/ecovacs-deebot/alpha')
   })
 })
 
@@ -267,7 +267,7 @@ describe('what a failed renewal must never do', () => {
     platform.ecovacsAPI = { uid: 'old-uid', user_access_token: 'old-token' }
 
     // the alpha library rejecting the renewal outright
-    vi.doMock('ecovacs-deebot-alpha', () => ({
+    vi.doMock('@homebridge-plugins/ecovacs-deebot/alpha', () => ({
       EcoVacsAPI: class {
         static getDeviceId() { return 'device' }
         static md5() { return 'hash' }
@@ -284,6 +284,6 @@ describe('what a failed renewal must never do', () => {
     expect(platform.log.warn).not.toHaveBeenCalled()
     expect(platform.sessionRefreshTimer).toBeDefined()
     vi.useRealTimers()
-    vi.doUnmock('ecovacs-deebot-alpha')
+    vi.doUnmock('@homebridge-plugins/ecovacs-deebot/alpha')
   })
 })

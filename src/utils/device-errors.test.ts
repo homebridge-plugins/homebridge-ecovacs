@@ -1,4 +1,4 @@
-import { EcoVacsAPI } from 'ecovacs-deebot'
+import { EcoVacsAPI } from '@homebridge-plugins/ecovacs-deebot'
 import { describe, expect, it } from 'vitest'
 
 import { harmlessError } from './device-errors.js'

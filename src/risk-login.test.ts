@@ -18,7 +18,7 @@ import platformLang from './utils/lang-en.js'
  */
 
 const require = createRequire(import.meta.url)
-const alphaLib = require('ecovacs-deebot-alpha')
+const alphaLib = require('@homebridge-plugins/ecovacs-deebot/alpha')
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const publicKeyB64 = publicKey.export({ type: 'spki', format: 'der' }).toString('base64')

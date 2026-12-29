@@ -2,6 +2,12 @@
 
 All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be documented in this file.
 
+## v8.6.0 (Pending Release)
+
+### Changed
+
+- fix: use our own copy of the ecovacs library, without packages with known security problems
+
 ## v8.5.3 (2026-12-29)
 
 ### Changed

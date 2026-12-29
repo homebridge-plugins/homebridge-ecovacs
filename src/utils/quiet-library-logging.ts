@@ -20,7 +20,7 @@ const require = createRequire(import.meta.url)
  * is exactly how the newer alpha library invokes its own internal tracing. Check
  * the call site before assuming an override like this takes effect.
  *
- * `ecovacs-deebot-alpha` needs nothing here. Upstream already made this change:
+ * The `alpha` copy needs nothing here. Upstream already made this change:
  * its dispatcher calls `tools.envLogEvent()` (`ecovacsMessageDispatcher.js:212`),
  * which is gated on `NODE_ENV` via `verbose()`. Its unconditional `logEvent` is
  * exported but never called from outside `tools.js`, so the patch we used to
@@ -79,7 +79,7 @@ export function applyEventLogGate(tools: EcovacsTools): boolean {
  */
 export function quietEcovacsEventLogging(): boolean {
   try {
-    return applyEventLogGate(require('ecovacs-deebot/library/tools.js'))
+    return applyEventLogGate(require('@homebridge-plugins/ecovacs-deebot/stable/library/tools.js'))
   } catch {
     return false
   }

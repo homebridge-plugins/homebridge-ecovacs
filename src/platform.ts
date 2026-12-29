@@ -16,7 +16,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import process from 'node:process'
 
-import { countries, EcoVacsAPI } from 'ecovacs-deebot'
+import { countries, EcoVacsAPI } from '@homebridge-plugins/ecovacs-deebot'
 import storage from 'node-persist'
 
 import { EcovacsRoboticVacuumAccessory } from './devices/index.js'
@@ -864,7 +864,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
 
   async quietSessionRefresh(): Promise<void> {
     try {
-      const alphaLib: any = await import('ecovacs-deebot-alpha')
+      const alphaLib: any = await import('@homebridge-plugins/ecovacs-deebot/alpha')
       const verifier = new alphaLib.EcoVacsAPI(
         alphaLib.EcoVacsAPI.getDeviceId(
           this.api.hap.uuid.generate(this.config.username),
@@ -968,7 +968,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
   async loginViaAlphaLibrary(): Promise<void> {
     // The alpha's bundled type definitions predate the verification api, so
     // treat the module loosely like the rest of the library usage
-    const alphaLib: any = await import('ecovacs-deebot-alpha')
+    const alphaLib: any = await import('@homebridge-plugins/ecovacs-deebot/alpha')
     const verifier = new alphaLib.EcoVacsAPI(
       alphaLib.EcoVacsAPI.getDeviceId(
         this.api.hap.uuid.generate(this.config.username),
@@ -1836,7 +1836,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
   alphaModelList(): ModelList | undefined {
     if (this.alphaModels === undefined) {
       try {
-        this.alphaModels = require('ecovacs-deebot-alpha/library/tools.js')
+        this.alphaModels = require('@homebridge-plugins/ecovacs-deebot/alpha/library/tools.js')
       } catch (err) {
         this.log.debug('Could not load the model list of the alpha library: %s.', parseError(err))
         this.alphaModels = null

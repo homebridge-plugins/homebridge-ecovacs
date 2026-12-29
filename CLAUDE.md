@@ -36,9 +36,9 @@ The selector is `this.api.isMatterEnabled?.()` inside `initialiseDevice`: when t
 
 The platform sets `this.isBeta = process.argv.includes('-D')`. When `-D` is passed (this is what `npm start` and `npm run watch` do via the homebridge `-D` flag), `log.debug` and `log.debugWarn` are aliased to the regular log so debug output is visible. In normal mode they're `() => {}` no-ops. Per-accessory `accessory.logDebug` follows the same pattern.
 
-### `ecovacs-deebot` patch
+### Ecovacs library
 
-`patches/ecovacs-deebot+0.9.6-beta.12.patch` (applied via `patch-package` in `postinstall`) silences the upstream `logEvent` unless `NODE_ENV` is `development` or `dev`. Without this, the Ecovacs library prints every event to stdout. If you bump the `ecovacs-deebot` version, the patch will need to be re-generated against the new tarball.
+`@homebridge-plugins/ecovacs-deebot` is our own copy of `ecovacs-deebot`, without its packages with known security problems. It has two versions inside: the main import is 0.9.6-beta.12, and `/alpha` is 1.0.0-alpha.23, used for logins that need a verification code and for robots that the first one does not know. Keep it pinned to an exact version. `src/utils/quiet-library-logging.ts` stops the library from printing every event.
 
 ## Conventions
 

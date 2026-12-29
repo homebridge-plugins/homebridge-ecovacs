@@ -1,4 +1,4 @@
-import { EcoVacsAPI } from 'ecovacs-deebot'
+import { EcoVacsAPI } from '@homebridge-plugins/ecovacs-deebot'
 import { describe, expect, it, vi } from 'vitest'
 
 import { renewDeviceToken } from './device-token.js'
