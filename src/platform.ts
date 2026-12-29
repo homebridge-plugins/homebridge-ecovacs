@@ -1272,8 +1272,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         cleanService
           .getCharacteristic(this.cusChar.PredefinedArea)
           .onSet(async value =>
-            this.internalPredefinedAreaUpdate(accessory, value),
-          )
+            this.internalPredefinedAreaUpdate(accessory, value))
       } else if (cleanService.testCharacteristic(this.cusChar.PredefinedArea)) {
         cleanService.removeCharacteristic(
           cleanService.getCharacteristic(this.cusChar.PredefinedArea),
@@ -1378,8 +1377,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
           .updateValue(accessory.context.cacheAirDrying === 'airdrying')
           .removeOnSet()
           .onSet(async value =>
-            this.internalAirDryingUpdate(accessory, value),
-          )
+            this.internalAirDryingUpdate(accessory, value))
       } else if (accessory.getService('Air Drying')) {
         accessory.removeService(accessory.getService('Air Drying'))
         accessory.logDebug('air drying service removed')
@@ -1408,8 +1406,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         cleanService
           .getCharacteristic(this.cusChar.TrueDetect)
           .onSet(async value =>
-            this.internalTrueDetectUpdate(accessory, value),
-          )
+            this.internalTrueDetectUpdate(accessory, value))
       } else if (cleanService.testCharacteristic(this.cusChar.TrueDetect)) {
         // TrueDetect is a characteristic on the Clean switch, not a service of its
         // own, so looking for a service named 'TrueDetect' never found anything.
