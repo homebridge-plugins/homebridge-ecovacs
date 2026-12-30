@@ -13,12 +13,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture
 
-This is a Homebridge dynamic platform plugin (`platform: "Deebot"`, name `@homebridge-plugins/homebridge-ecovacs`) that bridges Ecovacs/Yeedi cloud-connected vacuums into HomeKit. There are **two parallel device representations** that the platform selects between at runtime in `pluginSetup`:
+This is a Homebridge dynamic platform plugin (`platform: "Deebot"`, name `@homebridge-plugins/homebridge-ecovacs`) that bridges Ecovacs/Yeedi cloud-connected vacuums into HomeKit. There are **two parallel device representations** that the platform selects between at runtime in `setUpDevices`:
 
 1. **Legacy HAP path** (`platform.ts > initialiseDevice`) — exposes each vacuum as a HAP accessory built from primitive Switch / MotionSensor / Battery services (`Clean`, `Go Charge`, `Air Drying`, optional `Attention` motion sensor, optional `Battery Level` humidity, custom Eve characteristics `MaxSpeed` / `PredefinedArea` / `TrueDetect` defined in `utils/custom-chars.ts`). State is driven by event listeners on the vacbot `control` object (`CleanReport`, `ChargeState`, `BatteryInfo`, `CleanSpeed`, etc.) routed through `external*Update` methods. User-initiated changes flow through `internal*Update` methods which call `accessory.control.run(...)`.
 2. **Matter path** (`devices/EcovacsRoboticVacuumAccessory.ts` + `devices/BaseMatterAccessory.ts`) — exposes each vacuum as a native Matter `RoboticVacuumCleaner` device with `rvcRunMode`, `rvcCleanMode`, `rvcOperationalState`, `serviceArea`, and `powerSource` clusters. The header comment in `EcovacsRoboticVacuumAccessory.ts` documents the cluster ↔ Ecovacs event mapping and is the canonical reference when adding/changing Matter behaviour.
 
-The selector is `this.api.isMatterEnabled?.()` inside `initialiseDevice`: when true the device is built via `initialiseMatterOnlyDevice` and any prior HAP accessory for that DID is unregistered to avoid duplicates; otherwise the legacy HAP path runs. After all devices are loaded, `pluginSetup` registers all accumulated Matter accessories in one call (`api.matter.registerPlatformAccessories`) and then calls `markRegistered()` on each.
+The selector is `this.api.isMatterEnabled?.()` inside `initialiseDevice`: when true the device is built via `initialiseMatterOnlyDevice`; otherwise the legacy HAP path runs. After all devices are loaded, `setUpDevices` registers all accumulated Matter accessories in one call (`api.matter.registerPlatformAccessories`), calls `markRegistered()` on each, and then `replaceHapAccessories` unregisters any prior HAP accessory, but only for a vacuum that Matter really published.
 
 ### BaseMatterAccessory pre-registration queue
 
