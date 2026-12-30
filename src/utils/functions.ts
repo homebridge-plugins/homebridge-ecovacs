@@ -69,4 +69,20 @@ function isCleaningReport(report: string): boolean {
   return CLEANING_REPORTS.has(report.toLowerCase().replace(/[^a-z0-9]+/g, ''))
 }
 
-export { DEFAULT_MATTER_POLL_INTERVAL, isCleaningReport, matterPollInterval, parseError, sleep }
+// How long a robot gets to act on a command before a repeated report counts
+const COMMAND_GRACE_MS = 10000
+
+/**
+ * Whether a report from the robot should be shown in Home. A new one always is.
+ * One that repeats the report before it is as well, as Home may show something
+ * else since, but not straight after a command: it can be an answer from before
+ * the robot started, and would switch Home back for a moment.
+ *
+ * @param changed whether the report differs from the one before it
+ * @param lastCommandAt when the robot was last sent a command, if it was
+ */
+function reportCounts(changed: boolean, lastCommandAt = 0): boolean {
+  return changed || Date.now() - lastCommandAt > COMMAND_GRACE_MS
+}
+
+export { DEFAULT_MATTER_POLL_INTERVAL, isCleaningReport, matterPollInterval, parseError, reportCounts, sleep }

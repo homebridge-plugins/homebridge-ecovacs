@@ -25,7 +25,7 @@ import platformConsts from './utils/constants.js'
 import platformChars from './utils/custom-chars.js'
 import { harmlessError, isCanvasMissing } from './utils/device-errors.js'
 import { renewDeviceToken } from './utils/device-token.js'
-import { isCleaningReport, matterPollInterval, parseError, sleep } from './utils/functions.js'
+import { isCleaningReport, matterPollInterval, parseError, reportCounts, sleep } from './utils/functions.js'
 import platformLang from './utils/lang-en.js'
 import { quietEcovacsEventLogging } from './utils/quiet-library-logging.js'
 import { RiskLogin } from './utils/risk-login.js'
@@ -42,6 +42,8 @@ interface AccessoryExtraProps {
   logDebugWarn: any
   logWarn: any
   cacheShownMotionLowBatt: boolean
+  /** When the robot was last told to clean, stop or go charge */
+  lastCommandAt?: number
 }
 
 const devicesInHB = new Map()
@@ -2070,6 +2072,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
 
       // Send the command
       accessory.logDebug(`${platformLang.sendCmd} [${order}]`)
+      accessory.lastCommandAt = Date.now()
       accessory.control.run(order)
     } catch (err) {
       // Catch any errors during the process
@@ -2184,6 +2187,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       accessory.log(`${platformLang.commandForArea} ${value}: ${command}`)
 
       // Send the command
+      accessory.lastCommandAt = Date.now()
       switch (areaType) {
         case 'spotArea':
           accessory.logDebug(
@@ -2285,6 +2289,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
 
       // Send the command
       accessory.logDebug(`${platformLang.sendCmd} [${order}]`)
+      accessory.lastCommandAt = Date.now()
       accessory.control.run(order)
     } catch (err) {
       // Catch any errors during the process
@@ -2413,16 +2418,20 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       // Log the received update
       accessory.logDebug(`${platformLang.receiveCmd} [CleanReport: ${newVal}]`)
 
-      // Check if the new cleaning state is different from the cached state
-      if (accessory.context.cacheClean !== newVal) {
-        // State is different so update service
+      const changed = accessory.context.cacheClean !== newVal
+
+      // A tap in Home or an error changes the switch without a report, so the
+      // same report as before can still differ from what Home shows
+      if (reportCounts(changed, accessory.lastCommandAt)) {
         accessory
           .getService('Clean')
           ?.updateCharacteristic(
             this.hapChar.On,
             isCleaningReport(newVal),
           )
+      }
 
+      if (changed) {
         // Log the change
         accessory.log(`${platformLang.curCleaning} [${newVal}]`)
       }
@@ -2520,13 +2529,16 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       // Log the received update
       accessory.logDebug(`${platformLang.receiveCmd} [ChargeState: ${newVal}]`)
 
-      // Check if the new charging state is different from the cached state
-      if (accessory.context.cacheCharge !== newVal) {
-        // State is different so update service
+      const changed = accessory.context.cacheCharge !== newVal
+
+      // As in externalCleanUpdate: the switch can change without a report
+      if (reportCounts(changed, accessory.lastCommandAt)) {
         accessory
           .getService('Go Charge')
           ?.updateCharacteristic(this.hapChar.On, newVal === 'returning')
+      }
 
+      if (changed) {
         const chargeState = newVal === 'charging'
           ? 1
           : 0
