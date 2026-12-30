@@ -15,6 +15,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - fix(ui): let reset pairing work for a robot with an apostrophe in its name
 - fix: check the certificate of the ecovacs server before the login token is sent to it
 - test: keep the saved login of the retry test in memory, so a slow disk cannot fail it
+- fix: stop at a wrong password in the newer ecovacs login, and try it as base64 there too
 
 ## v8.6.0 (2026-12-30)
 
