@@ -55,7 +55,10 @@ function fakeEcovacs(opts: { trusted?: boolean, password?: string } = {}) {
     } else if (url.pathname.startsWith('/v2/') && url.pathname.endsWith('/user/login2')) {
       if (opts.password && decrypt(params.get('encryptPwd')!) !== opts.password) {
         return {
-          json: async () => ({ code: '1010', msg: 'wrong password' }),
+          json: async () => ({
+            code: '0000',
+            data: { loginResult: 'PASSWORD_ERROR' },
+          }),
         }
       }
       tickets += 1

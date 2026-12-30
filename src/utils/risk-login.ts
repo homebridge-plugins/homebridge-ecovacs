@@ -146,8 +146,13 @@ export class RiskLogin {
       }
       return { kind: 'risk', riskTicket: data.riskTicket }
     }
+    // A wrong password comes inside a normal 0000 reply too. The text is the one
+    // the library uses, so the plugin knows not to send that password again
+    if (data?.loginResult === 'PASSWORD_ERROR') {
+      throw new Error('Incorrect account id or password')
+    }
     if (!data?.uid || !data?.accessToken) {
-      throw new Error('Unexpected Ecovacs login reply (missing uid or accessToken)')
+      throw new Error(`Unexpected Ecovacs login reply (missing uid or accessToken, loginResult: ${data?.loginResult})`)
     }
     return { kind: 'session', uid: data.uid, accessToken: data.accessToken }
   }
