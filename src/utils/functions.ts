@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer'
+
 // Seconds between state refreshes for a Matter vacuum with no setting of
 // its own. Matches the placeholder the settings form has always shown.
 const DEFAULT_MATTER_POLL_INTERVAL = 120
@@ -11,6 +13,20 @@ function parseError(err: Error, hideStack: string[] = []) {
     }
   }
   return toReturn
+}
+
+/**
+ * The password inside a base64 text. Most ordinary passwords do not decode to
+ * readable text, and get undefined, so they are not sent a second time.
+ */
+function decodePassword(password: string): string | undefined {
+  const decoded = Buffer.from(password, 'base64')
+    .toString('utf8')
+    .replace(/[\r\n]/g, '')
+    .trim()
+  return decoded && !/[\p{Cc}\uFFFD]/u.test(decoded)
+    ? decoded
+    : undefined
 }
 
 function sleep(seconds) {
@@ -85,4 +101,4 @@ function reportCounts(changed: boolean, lastCommandAt = 0): boolean {
   return changed || Date.now() - lastCommandAt > COMMAND_GRACE_MS
 }
 
-export { DEFAULT_MATTER_POLL_INTERVAL, isCleaningReport, matterPollInterval, parseError, reportCounts, sleep }
+export { decodePassword, DEFAULT_MATTER_POLL_INTERVAL, isCleaningReport, matterPollInterval, parseError, reportCounts, sleep }

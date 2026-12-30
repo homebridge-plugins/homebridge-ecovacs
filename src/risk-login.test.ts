@@ -33,7 +33,7 @@ function decrypt(b64: string): string {
 interface Seen { path: string, params: URLSearchParams }
 
 /** A fake of the Ecovacs login server as it behaves since 2026-11-28. */
-function fakeEcovacs(opts: { trusted?: boolean } = {}) {
+function fakeEcovacs(opts: { trusted?: boolean, password?: string } = {}) {
   const seen: Seen[] = []
   let tickets = 0
   let verifyIds = 0
@@ -53,6 +53,11 @@ function fakeEcovacs(opts: { trusted?: boolean } = {}) {
         ],
       }
     } else if (url.pathname.startsWith('/v2/') && url.pathname.endsWith('/user/login2')) {
+      if (opts.password && decrypt(params.get('encryptPwd')!) !== opts.password) {
+        return {
+          json: async () => ({ code: '1010', msg: 'wrong password' }),
+        }
+      }
       tickets += 1
       body = opts.trusted
         ? {
@@ -152,7 +157,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function stubServer(opts: { trusted?: boolean } = {}) {
+function stubServer(opts: { trusted?: boolean, password?: string } = {}) {
   fake = fakeEcovacs(opts)
   vi.stubGlobal('fetch', fake.fetchFn)
 }
@@ -265,5 +270,64 @@ describe('renewing a session from the normal login', () => {
     expect(platform.ecovacsAPI.user_access_token).toBe('session-for-login-token')
     expect(sentCodes()).toHaveLength(0)
     expect(platform.normalLogin).toBe(false)
+  })
+})
+
+/**
+ * The settings say the password may be base64. It was only decoded on the way
+ * through the normal login, so an account that needs the new one could not use it.
+ */
+describe('a base64 password on an account that needs the new login', () => {
+  const PASSWORD = 'p4ssw0rd!'
+  const passwords = () => fake.seen
+    .filter(s => s.path.endsWith('/user/login2'))
+    .map(s => decrypt(s.params.get('encryptPwd')!))
+
+  function makeBase64Platform(answerFor: (hash: string) => string) {
+    stubServer({ trusted: true, password: PASSWORD })
+    const platform = makePlatform()
+    platform.config.password = Buffer.from(PASSWORD).toString('base64')
+    platform.ecovacsAPI = {
+      connect: vi.fn(async (_: string, hash: string) => Promise.reject(new Error(answerFor(hash)))),
+    }
+    return platform
+  }
+
+  it('logs in when Ecovacs says so before it looks at the password', async () => {
+    const platform = makeBase64Platform(() => 'Failure code 1013: please update')
+
+    await platform.performLogin()
+
+    expect(platform.ecovacsAPI.user_access_token).toBe('session-for-login-token')
+  })
+
+  it('logs in when Ecovacs says so only after the password is right', async () => {
+    const encoded = alphaLib.EcoVacsAPI.md5(Buffer.from(PASSWORD).toString('base64'))
+    const platform = makeBase64Platform(hash => hash === encoded
+      ? 'Failure code 1010: wrong password'
+      : 'Failure code 1013: please update')
+
+    await platform.performLogin()
+
+    expect(platform.ecovacsAPI.user_access_token).toBe('session-for-login-token')
+    // the refused form is not sent again
+    expect(passwords()).toEqual([PASSWORD])
+  })
+
+  it('renews a saved session, where no login came before it', async () => {
+    const platform = makeBase64Platform(() => '')
+
+    await platform.quietSessionRefresh()
+
+    expect(platform.ecovacsAPI.user_access_token).toBe('session-for-login-token')
+  })
+
+  it('sends an ordinary wrong password once', async () => {
+    const platform = makeBase64Platform(() => 'Failure code 1013: please update')
+    platform.config.password = 'password'
+
+    await expect(platform.performLogin()).rejects.toThrow('Incorrect account id or password')
+
+    expect(passwords()).toEqual(['password'])
   })
 })

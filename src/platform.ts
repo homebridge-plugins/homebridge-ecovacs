@@ -9,7 +9,6 @@ import type {
 import type { EcovacsConfig } from './config.js'
 import type { ModelList } from './utils/work-state-robots.js'
 
-import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -25,7 +24,7 @@ import platformConsts from './utils/constants.js'
 import platformChars from './utils/custom-chars.js'
 import { harmlessError, isCanvasMissing } from './utils/device-errors.js'
 import { keepTokenExpiry, renewDeviceToken } from './utils/device-token.js'
-import { isCleaningReport, matterPollInterval, parseError, reportCounts, sleep } from './utils/functions.js'
+import { decodePassword, isCleaningReport, matterPollInterval, parseError, reportCounts, sleep } from './utils/functions.js'
 import platformLang from './utils/lang-en.js'
 import { quietEcovacsEventLogging } from './utils/quiet-library-logging.js'
 import { RiskLogin } from './utils/risk-login.js'
@@ -768,10 +767,10 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
   async tryLogin(maxLoginAttempts: number): Promise<void> {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        await this.ecovacsAPI.connect(
+        await this.withPassword(password => this.ecovacsAPI.connect(
           this.config.username,
-          EcoVacsAPI.md5(this.config.password),
-        )
+          EcoVacsAPI.md5(password),
+        ))
         this.usedNormalLogin()
         return
       } catch (err) {
@@ -785,20 +784,6 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         // device connections.
         if (err.message?.includes('1013')) {
           await this.loginViaAlphaLibrary()
-          return
-        }
-        // A 1010 error means the password needs base64 decoding; transform it
-        // and retry once (this is not a transient failure).
-        if (err.message?.includes('1010')) {
-          this.config.password = Buffer.from(this.config.password, 'base64')
-            .toString('utf8')
-            .replace(/\r\n|\n|\r/g, '')
-            .trim()
-          await this.ecovacsAPI.connect(
-            this.config.username,
-            EcoVacsAPI.md5(this.config.password),
-          )
-          this.usedNormalLogin()
           return
         }
         // Out of attempts, or a wrong password, which stays wrong
@@ -816,6 +801,28 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         )
         await sleep(delay)
       }
+    }
+  }
+
+  /**
+   * Log in with the password from the config. It may be entered as base64, and
+   * nothing says so, so that is only tried once Ecovacs has refused it as it is.
+   * Every login goes through here, as each of them can be the first one.
+   */
+  async withPassword<T>(login: (password: string) => Promise<T>): Promise<T> {
+    try {
+      return await login(this.config.password)
+    } catch (err) {
+      const decoded = this.passwordDecoded
+        ? undefined
+        : decodePassword(this.config.password)
+      if (!decoded || !isWrongPassword(err)) {
+        throw err
+      }
+      // Kept for the logins after this one, so the refused form is not sent again
+      this.passwordDecoded = true
+      this.config.password = decoded
+      return login(decoded)
     }
   }
 
@@ -982,16 +989,16 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         // risk ticket here, and asking for a code would email the owner, so
         // that is left to the next restart, as below
         const risk = new RiskLogin(verifier, alphaLib.EcoVacsAPI)
-        const result = await risk.login(this.config.username, this.config.password)
+        const result = await this.withPassword(password => risk.login(this.config.username, password))
         if (result.kind === 'risk') {
           throw new Error(platformLang.verifyCodeNeeded)
         }
         await risk.finish(result.uid, result.accessToken)
       } else {
-        await verifier.connect(
+        await this.withPassword(password => verifier.connect(
           this.config.username,
-          alphaLib.EcoVacsAPI.md5(this.config.password),
-        )
+          alphaLib.EcoVacsAPI.md5(password),
+        ))
       }
       if (!verifier.uid || !verifier.user_access_token) {
         throw new Error(platformLang.verifyStableFail)
@@ -1038,10 +1045,10 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
     // On an instance of its own, so a login that fails halfway changes nothing
     const renewed = this.createEcovacsAPI()
     try {
-      await renewed.connect(
+      await this.withPassword(password => renewed.connect(
         this.config.username,
-        EcoVacsAPI.md5(this.config.password),
-      )
+        EcoVacsAPI.md5(password),
+      ))
     } catch (err) {
       if (err.message?.includes('1013')) {
         this.normalLogin = false
@@ -1136,10 +1143,10 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
     }
     let codeUsed: string | undefined
     try {
-      await verifier.connect(
+      await this.withPassword(password => verifier.connect(
         this.config.username,
-        alphaLib.EcoVacsAPI.md5(this.config.password),
-      )
+        alphaLib.EcoVacsAPI.md5(password),
+      ))
     } catch (err) {
       if (!(err instanceof alphaLib.DeviceVerificationRequired)) {
         throw err
@@ -1214,7 +1221,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
     }
 
     if (!session) {
-      const result = await risk.login(this.config.username, this.config.password)
+      const result = await this.withPassword(password => risk.login(this.config.username, password))
       if (result.kind === 'risk') {
         const verifyId = await risk.sendCode(this.config.username)
         await this.savePendingRiskCheck(result.riskTicket, verifyId)
