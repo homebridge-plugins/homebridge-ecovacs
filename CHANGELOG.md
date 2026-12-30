@@ -2,6 +2,12 @@
 
 All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be documented in this file.
 
+## v8.6.1 (Pending Release)
+
+### Changed
+
+- fix: keep trying to connect when the internet is not there yet at the start
+
 ## v8.6.0 (2026-12-30)
 
 ### Changed
