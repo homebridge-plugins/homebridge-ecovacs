@@ -257,6 +257,10 @@
       // (and the button's aria-label) says what the arrow will do
       const actionArrow = '<i aria-hidden="true" class="fas fa-arrow-right"></i>';
 
+      // A robot can have any name, so whatever goes into html is escaped first
+      const escapeHtml = (text) =>
+        String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
       // The platform matches device ids exactly (only whitespace is stripped),
       // so the picker mirrors that rather than a looser comparison
       const cleanId = (id) => (id || "").toString().replace(/\s+/g, "");
@@ -576,7 +580,7 @@
                   (d) => `
                 <div class="card mb-3">
                   <div class="card-header d-flex justify-content-between align-items-center">
-                    <strong>${d.displayName}</strong>
+                    <strong>${escapeHtml(d.displayName)}</strong>
                     ${
                       d.commissioned
                         ? '<span class="badge badge-success">Commissioned</span>'
@@ -586,11 +590,11 @@
                   <div class="card-body p-2">
                     <table class="table table-sm mb-0">
                       <tbody>
-                        <tr><th style="width:40%">Serial Number</th><td>${d.serialNumber || "N/A"}</td></tr>
-                        <tr><th>Manufacturer</th><td>${d.manufacturer || "N/A"}</td></tr>
-                        <tr><th>Model</th><td>${d.model || "N/A"}</td></tr>
-                        ${d.fabricCount ? `<tr><th>Fabrics</th><td>${d.fabricCount}</td></tr>` : ""}
-                        ${d.manualPairingCode ? `<tr><th>Pairing Code</th><td><code>${d.manualPairingCode}</code></td></tr>` : ""}
+                        <tr><th style="width:40%">Serial Number</th><td>${escapeHtml(d.serialNumber || "N/A")}</td></tr>
+                        <tr><th>Manufacturer</th><td>${escapeHtml(d.manufacturer || "N/A")}</td></tr>
+                        <tr><th>Model</th><td>${escapeHtml(d.model || "N/A")}</td></tr>
+                        ${d.fabricCount ? `<tr><th>Fabrics</th><td>${escapeHtml(d.fabricCount)}</td></tr>` : ""}
+                        ${d.manualPairingCode ? `<tr><th>Pairing Code</th><td><code>${escapeHtml(d.manualPairingCode)}</code></td></tr>` : ""}
                       </tbody>
                     </table>
                     ${
@@ -612,7 +616,7 @@
                           : '<p class="mt-2 mb-0 text-center small text-muted">QR code not yet available — restart Homebridge.</p>'
                     }
                     <div class="mt-3 text-center">
-                      <button class="btn btn-sm ${d.commissioned ? "btn-danger" : "btn-outline-secondary"}" onclick="resetMatterDevice('${d.uuid}', '${d.displayName}', ${d.commissioned}, this)">
+                      <button class="btn btn-sm ${d.commissioned ? "btn-danger" : "btn-outline-secondary"}" data-reset-pairing>
                         Reset Pairing
                       </button>
                       ${
@@ -626,9 +630,14 @@
               `,
                 )
                 .join("");
+              // The buttons are in the same order as the devices
+              listEl.querySelectorAll("[data-reset-pairing]").forEach((btn, i) => {
+                const { uuid, displayName, commissioned } = devices[i];
+                btn.addEventListener("click", () => resetMatterDevice(uuid, displayName, commissioned, btn));
+              });
             }
           } catch (err) {
-            listEl.innerHTML = `<p class="text-center text-danger">Error loading Matter devices: ${err.message}</p>`;
+            listEl.innerHTML = `<p class="text-center text-danger">Error loading Matter devices: ${escapeHtml(err.message)}</p>`;
           }
         } else {
           // ── HAP mode ───────────────────────────────────────────────────
@@ -662,29 +671,34 @@
               (x) => x.context.ecoDeviceId === deviceId,
             );
             const context = thisAcc.context;
-            document.getElementById("displayName").innerHTML =
+            document.getElementById("displayName").textContent =
               thisAcc.displayName;
-            document.getElementById("deviceId").innerHTML =
+            document.getElementById("deviceId").textContent =
               context.ecoDeviceId || "N/A";
             document.getElementById("deviceOnline").innerHTML = context.isOnline
               ? '<i class="fas fa-circle mr-1 green-text"></i> Online'
               : '<i class="fas fa-circle mr-1 red-text"></i> Offline';
-            document.getElementById("deviceModel").innerHTML =
+            document.getElementById("deviceModel").textContent =
               context.ecoModel || "N/A";
-            document.getElementById("deviceCompany").innerHTML =
+            document.getElementById("deviceCompany").textContent =
               context.ecoCompany || "N/A";
-            document.getElementById("deviceClassResource").innerHTML =
+            document.getElementById("deviceClassResource").textContent =
               (context.ecoClass || "N/A") +
               " (" +
               (context.ecoResource || "N/A") +
               ")";
-            document.getElementById("deviceIP").innerHTML =
+            document.getElementById("deviceIP").textContent =
               context.ipAddress || "N/A";
-            document.getElementById("deviceMac").innerHTML =
+            document.getElementById("deviceMac").textContent =
               context.macAddress || "N/A";
-            document.getElementById("imgIcon").innerHTML = context.ecoImage
-              ? '<img src="' + context.ecoImage + '" style="width: 150px;">'
-              : "";
+            const imgIcon = document.getElementById("imgIcon");
+            imgIcon.textContent = "";
+            if (context.ecoImage) {
+              const img = document.createElement("img");
+              img.src = context.ecoImage;
+              img.style.width = "150px";
+              imgIcon.appendChild(img);
+            }
             document.getElementById("deviceTable").style.display =
               "inline-table";
             const configBlocks = await getConfigBlocks();
