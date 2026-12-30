@@ -8,6 +8,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 
 - fix: keep trying to connect when the internet is not there yet at the start
 - fix: correct home when a robot does not do what was tapped, and keeps reporting the same state
+- fix: renew the login session after a normal login too, so commands keep working after a week
 
 ## v8.6.0 (2026-12-30)
 

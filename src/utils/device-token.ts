@@ -36,3 +36,25 @@ export function renewDeviceToken(control: any, token: string): boolean {
   }
   return false
 }
+
+// What Ecovacs normally gives, for when a login does not say
+const USUAL_VALIDITY_MS = 7 * 24 * 60 * 60 * 1000
+
+/**
+ * Make a stable-library `EcoVacsAPI` keep when its login token expires, as
+ * `tokenExpiresAt`. Ecovacs says how long the token is valid in the last reply
+ * of the login, but only the alpha library keeps that; the stable one drops it.
+ */
+export function keepTokenExpiry<T>(ecovacsAPI: T): T & { tokenExpiresAt?: number } {
+  const api: any = ecovacsAPI
+  const loginByItToken = api.callUserApiLoginByItToken
+  api.callUserApiLoginByItToken = async function () {
+    const result = await loginByItToken.call(api)
+    const validity = Number(result?.last)
+    api.tokenExpiresAt = Date.now() + (validity > 0
+      ? validity
+      : USUAL_VALIDITY_MS)
+    return result
+  }
+  return api
+}

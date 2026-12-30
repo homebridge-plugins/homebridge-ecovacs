@@ -24,7 +24,7 @@ import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js'
 import platformConsts from './utils/constants.js'
 import platformChars from './utils/custom-chars.js'
 import { harmlessError, isCanvasMissing } from './utils/device-errors.js'
-import { renewDeviceToken } from './utils/device-token.js'
+import { keepTokenExpiry, renewDeviceToken } from './utils/device-token.js'
 import { isCleaningReport, matterPollInterval, parseError, reportCounts, sleep } from './utils/functions.js'
 import platformLang from './utils/lang-en.js'
 import { quietEcovacsEventLogging } from './utils/quiet-library-logging.js'
@@ -517,14 +517,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       }
 
       // Connect to Ecovacs/Yeedi
-      this.ecovacsAPI = new EcoVacsAPI(
-        EcoVacsAPI.getDeviceId(
-          this.api.hap.uuid.generate(this.config.username),
-        ),
-        this.config.countryCode,
-        countries[this.config.countryCode].continent,
-        this.config.useYeedi ? 'yeedi.com' : 'ecovacs.com',
-      )
+      this.ecovacsAPI = this.createEcovacsAPI()
 
       // Display version of the ecovacs-deebot library in the log
       this.log(
@@ -537,6 +530,18 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       return
     }
     await this.connectAndSetUp()
+  }
+
+  /** The stable library's connection to the account, not logged in yet */
+  createEcovacsAPI(): any {
+    return keepTokenExpiry(new EcoVacsAPI(
+      EcoVacsAPI.getDeviceId(
+        this.api.hap.uuid.generate(this.config.username),
+      ),
+      this.config.countryCode,
+      countries[this.config.countryCode].continent,
+      this.config.useYeedi ? 'yeedi.com' : 'ecovacs.com',
+    ))
   }
 
   /**
@@ -767,6 +772,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
           this.config.username,
           EcoVacsAPI.md5(this.config.password),
         )
+        this.usedNormalLogin()
         return
       } catch (err) {
         // Code 1013: Ecovacs refuses the stable library's login for this
@@ -792,6 +798,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
             this.config.username,
             EcoVacsAPI.md5(this.config.password),
           )
+          this.usedNormalLogin()
           return
         }
         // Out of attempts, or a wrong password, which stays wrong
@@ -810,6 +817,15 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         await sleep(delay)
       }
     }
+  }
+
+  /**
+   * The stable library's own login worked. Its token lasts as long as any other,
+   * so it has to be renewed as well, and that is best done the way that worked.
+   */
+  usedNormalLogin(): void {
+    this.normalLogin = true
+    this.scheduleSessionRefresh(this.ecovacsAPI.tokenExpiresAt)
   }
 
   /**
@@ -948,6 +964,10 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
 
   async quietSessionRefresh(): Promise<void> {
     try {
+      if (this.normalLogin && await this.renewNormalLogin()) {
+        this.log('%s.', platformLang.sessionRenewed)
+        return
+      }
       const alphaLib: any = await import('@homebridge-plugins/ecovacs-deebot/alpha')
       const verifier = new alphaLib.EcoVacsAPI(
         alphaLib.EcoVacsAPI.getDeviceId(
@@ -991,6 +1011,12 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       )
       this.log('%s.', platformLang.sessionRenewed)
     } catch (err) {
+      // A wrong password stays wrong, and sending it again and again can lock
+      // the account
+      if (isWrongPassword(err)) {
+        this.log.warn('%s.', platformLang.sessionRenewPassword)
+        return
+      }
       // Renewal is best-effort - the current session is untouched and keeps
       // working until its own expiry, so failing here costs nothing. Try again
       // in twelve hours; even an attempt after expiry is worth making, since a
@@ -999,6 +1025,35 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       this.sessionRefreshTimer = setTimeout(() => this.quietSessionRefresh(), 12 * 60 * 60 * 1000)
       this.sessionRefreshTimer.unref?.()
     }
+  }
+
+  /**
+   * Renew the session with the stable library's own login. The session is not
+   * saved, the same as after that login at startup: a restart logs in again.
+   *
+   * @returns false when Ecovacs no longer takes this login for the account
+   *   (code 1013), so the newer one has to be used from now on
+   */
+  async renewNormalLogin(): Promise<boolean> {
+    // On an instance of its own, so a login that fails halfway changes nothing
+    const renewed = this.createEcovacsAPI()
+    try {
+      await renewed.connect(
+        this.config.username,
+        EcoVacsAPI.md5(this.config.password),
+      )
+    } catch (err) {
+      if (err.message?.includes('1013')) {
+        this.normalLogin = false
+        return false
+      }
+      throw err
+    }
+    this.ecovacsAPI.uid = renewed.uid
+    this.ecovacsAPI.user_access_token = renewed.user_access_token
+    this.renewDeviceTokens(renewed.user_access_token)
+    this.scheduleSessionRefresh(renewed.tokenExpiresAt)
+    return true
   }
 
   /** Give every running robot the renewed token (see renewDeviceToken) */
@@ -1117,6 +1172,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
     if (!verifier.uid || !verifier.user_access_token) {
       throw new Error(platformLang.verifyStableFail)
     }
+    this.normalLogin = false
     this.ecovacsAPI.uid = verifier.uid
     this.ecovacsAPI.user_access_token = verifier.user_access_token
     this.log('%s.', platformLang.loginBorrowed)
