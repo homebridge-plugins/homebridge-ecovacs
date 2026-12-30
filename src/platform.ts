@@ -29,6 +29,7 @@ import { isCleaningReport, matterPollInterval, parseError, sleep } from './utils
 import platformLang from './utils/lang-en.js'
 import { quietEcovacsEventLogging } from './utils/quiet-library-logging.js'
 import { RiskLogin } from './utils/risk-login.js'
+import { isNetworkError, isWrongPassword, needsOwner, setupRetryMinutes } from './utils/setup-retry.js'
 import { routeWorkStateReplies, treatAsUnlistedV2, workStatePollInterval } from './utils/work-state-robots.js'
 
 const require = createRequire(import.meta.url)
@@ -529,123 +530,196 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         platformLang.ecovacsLibVersion,
         this.ecovacsAPI.getVersion(),
       )
-
-      // Reuse a saved login session when one is available and unexpired -
-      // fresh logins are what trigger Ecovacs' device-verification emails,
-      // so the fewer of those the better
-      let usedCachedSession = false
-      const cachedSession = await this.loadSessionCache()
-      if (cachedSession) {
-        this.ecovacsAPI.uid = cachedSession.uid
-        this.ecovacsAPI.user_access_token = cachedSession.token
-        usedCachedSession = true
-        this.log('%s.', platformLang.sessionCached)
-        this.scheduleSessionRefresh(cachedSession.expiresAt)
-      } else {
-        await this.performLogin()
-      }
-
-      // Get a device list from Ecovacs/Yeedi. When reusing a saved session the
-      // list is retried before concluding anything about the session: a cloud
-      // blip or a network still coming up at boot looks identical to a stale
-      // token here, and giving the session up over one costs the owner a fresh
-      // login and with it, on some accounts, an emailed verification code. A
-      // genuinely dead session just fails all three quick attempts (#306)
-      let deviceList = await this.getDeviceListSafe(usedCachedSession ? 3 : 1)
-      if (!Array.isArray(deviceList) && usedCachedSession) {
-        this.log.warn('%s.', platformLang.sessionStale)
-        // The saved session is left in place, not cleared: if this fresh login
-        // fails too (network down, cloud outage) the next restart should try
-        // the saved session again rather than jump straight to a verification
-        // code. A successful login below overwrites or clears it instead
-        this.sessionSavedByLogin = false
-        await this.performLogin()
-        deviceList = await this.getDeviceListSafe(2)
-        if (Array.isArray(deviceList) && !this.sessionSavedByLogin) {
-          // The fresh login worked but came via the stable path, which has no
-          // session to save - drop the rejected session so the next restart
-          // does not retry a known-dead token
-          await this.clearSessionCache()
-        }
-      }
-
-      // Check the request for device list was successful
-      if (!Array.isArray(deviceList)) {
-        throw new TypeError(platformLang.deviceListFail)
-      }
-
-      // Start the polling intervals for device state refresh, each device may have a different refresh time
-      // We add a refresh interval per device later in initialiseDevice()
-      this.refreshIntervals = {}
-
-      // Initialize each device into Homebridge
-      this.log(
-        '[%s] %s.',
-        deviceList.length,
-        platformLang.deviceCount(this.config.useYeedi ? 'Yeedi' : 'Ecovacs'),
-      )
-      // A device id in the config that matches nothing on the account is
-      // silently ignored, so a wrong or stale one looks exactly like the
-      // setting not working (#309). Say so, and name the ids that do exist.
-      this.warnAboutUnmatchedDeviceConfig(deviceList)
-
-      for (let i = 0; i < deviceList.length; i += 1) {
-        this.initialiseDevice(deviceList[i])
-      }
-
-      // ── Matter: register all RoboticVacuumCleaner accessories ───────────
-      if (this.api.isMatterAvailable?.() && this.api.isMatterEnabled?.()) {
-        const matterAccList = Array.from(
-          this.matterVacuumMap.values(),
-          a => a.toAccessory(),
-        )
-
-        if (matterAccList.length > 0) {
-          this.log(
-            '[Matter] Registering %s robotic vacuum device(s) via Matter.',
-            matterAccList.length,
-          )
-
-          await this.api.matter?.registerPlatformAccessories(
-            PLUGIN_NAME,
-            PLATFORM_NAME,
-            matterAccList,
-          )
-
-          // Mark each accessory as registered and flush any queued state updates
-          for (const vacuum of this.matterVacuumMap.values()) {
-            await vacuum.markRegistered()
-          }
-
-          this.log('[Matter] Registration complete.')
-        }
-      } else {
-        this.log.debug(
-          '[Matter] Skipping Matter registration (useMatter is disabled, or Matter is not available/enabled).',
-        )
-      }
-
-      // Setup successful
-      this.log('%s.', platformLang.complete)
     } catch (err) {
-      // Catch any errors during setup
-      this.log.warn('***** %s. *****', platformLang.disabling)
-      this.log.warn(
-        '***** %s. *****',
-        parseError(err, [
-          platformLang.deviceListFail,
-          platformLang.verifyCodeSent,
-          platformLang.verifyCodeInvalid,
-          platformLang.verifyStableFail,
-        ]),
-      )
-      this.pluginShutdown()
+      this.disablePlugin(err)
+      return
     }
+    await this.connectAndSetUp()
+  }
+
+  /**
+   * Log in and set up the devices. When Ecovacs cannot be reached, this is
+   * tried again in the background, as nothing else would start it again later.
+   * Only what the owner has to solve (a wrong password, a verification code)
+   * turns the plugin off.
+   *
+   * @param retries how many times this has been tried again already
+   */
+  async connectAndSetUp(retries = 0): Promise<void> {
+    let deviceList: any[]
+    try {
+      deviceList = await this.connectToEcovacs(retries > 0
+        ? 1
+        : 3)
+    } catch (err) {
+      if (this.stopped) {
+        return
+      }
+      if (needsOwner(err)) {
+        this.disablePlugin(err)
+        return
+      }
+      const reason: any = err.cause ?? err
+      const minutes = setupRetryMinutes(retries, reason)
+      this.log.warn('%s %s min: %s.', platformLang.setupRetry, minutes, reason.message || reason.code)
+      this.setupRetryTimer = setTimeout(() => this.connectAndSetUp(retries + 1), minutes * 60 * 1000)
+      this.setupRetryTimer.unref?.()
+      return
+    }
+
+    // Homebridge can be stopped while a login is still under way
+    if (this.stopped) {
+      return
+    }
+    try {
+      await this.setUpDevices(deviceList)
+    } catch (err) {
+      this.disablePlugin(err)
+    }
+  }
+
+  /**
+   * Get the device list, with a saved session or a login. Throws when either
+   * fails; for the device list the `cause` says why.
+   */
+  async connectToEcovacs(maxLoginAttempts: number): Promise<any[]> {
+    // Reuse a saved login session when one is available and unexpired -
+    // fresh logins are what trigger Ecovacs' device-verification emails,
+    // so the fewer of those the better
+    let usedCachedSession = false
+    // An earlier try can have logged in and failed after that, on the device
+    // list. That login still counts, so it is used before asking for a new one
+    const cachedSession = this.loggedIn
+      ? undefined
+      : await this.loadSessionCache()
+    if (this.loggedIn) {
+      usedCachedSession = true
+    } else if (cachedSession) {
+      this.ecovacsAPI.uid = cachedSession.uid
+      this.ecovacsAPI.user_access_token = cachedSession.token
+      usedCachedSession = true
+      this.log('%s.', platformLang.sessionCached)
+      this.scheduleSessionRefresh(cachedSession.expiresAt)
+    } else {
+      await this.performLogin(maxLoginAttempts)
+    }
+
+    // Get a device list from Ecovacs/Yeedi. When reusing a saved session the
+    // list is retried before concluding anything about the session: a cloud
+    // blip or a network still coming up at boot looks identical to a stale
+    // token here, and giving the session up over one costs the owner a fresh
+    // login and with it, on some accounts, an emailed verification code. A
+    // genuinely dead session just fails all three quick attempts (#306)
+    let deviceList = await this.getDeviceListSafe(usedCachedSession ? 3 : 1)
+    // With no network there is nothing wrong with the session, and a login would
+    // fail as well
+    if (!Array.isArray(deviceList) && usedCachedSession && !isNetworkError(this.deviceListError)) {
+      this.log.warn('%s.', platformLang.sessionStale)
+      // The saved session is left in place, not cleared: if this fresh login
+      // fails too (network down, cloud outage) the next restart should try
+      // the saved session again rather than jump straight to a verification
+      // code. A successful login below overwrites or clears it instead
+      this.sessionSavedByLogin = false
+      this.loggedIn = false
+      await this.performLogin(maxLoginAttempts)
+      deviceList = await this.getDeviceListSafe(2)
+      if (Array.isArray(deviceList) && !this.sessionSavedByLogin) {
+        // The fresh login worked but came via the stable path, which has no
+        // session to save - drop the rejected session so the next restart
+        // does not retry a known-dead token
+        await this.clearSessionCache()
+      }
+    }
+
+    // Check the request for device list was successful
+    if (!Array.isArray(deviceList)) {
+      throw new TypeError(platformLang.deviceListFail, { cause: this.deviceListError })
+    }
+
+    return deviceList
+  }
+
+  /** Create the accessories for the devices on the account. */
+  async setUpDevices(deviceList: any[]): Promise<void> {
+    // Start the polling intervals for device state refresh, each device may have a different refresh time
+    // We add a refresh interval per device later in initialiseDevice()
+    this.refreshIntervals = {}
+
+    // Initialize each device into Homebridge
+    this.log(
+      '[%s] %s.',
+      deviceList.length,
+      platformLang.deviceCount(this.config.useYeedi ? 'Yeedi' : 'Ecovacs'),
+    )
+    // A device id in the config that matches nothing on the account is
+    // silently ignored, so a wrong or stale one looks exactly like the
+    // setting not working (#309). Say so, and name the ids that do exist.
+    this.warnAboutUnmatchedDeviceConfig(deviceList)
+
+    for (let i = 0; i < deviceList.length; i += 1) {
+      this.initialiseDevice(deviceList[i])
+    }
+
+    // ── Matter: register all RoboticVacuumCleaner accessories ───────────
+    if (this.api.isMatterAvailable?.() && this.api.isMatterEnabled?.()) {
+      const matterAccList = Array.from(
+        this.matterVacuumMap.values(),
+        a => a.toAccessory(),
+      )
+
+      if (matterAccList.length > 0) {
+        this.log(
+          '[Matter] Registering %s robotic vacuum device(s) via Matter.',
+          matterAccList.length,
+        )
+
+        await this.api.matter?.registerPlatformAccessories(
+          PLUGIN_NAME,
+          PLATFORM_NAME,
+          matterAccList,
+        )
+
+        // Mark each accessory as registered and flush any queued state updates
+        for (const vacuum of this.matterVacuumMap.values()) {
+          await vacuum.markRegistered()
+        }
+
+        this.log('[Matter] Registration complete.')
+      }
+    } else {
+      this.log.debug(
+        '[Matter] Skipping Matter registration (useMatter is disabled, or Matter is not available/enabled).',
+      )
+    }
+
+    // Setup successful
+    this.log('%s.', platformLang.complete)
+  }
+
+  /** Say why the plugin cannot run, and stop everything it started. */
+  disablePlugin(err: Error): void {
+    this.log.warn('***** %s. *****', platformLang.disabling)
+    this.log.warn(
+      '***** %s. *****',
+      parseError(err, [
+        platformLang.verifyCodeSent,
+        platformLang.verifyCodeInvalid,
+        platformLang.verifyStableFail,
+      ]),
+    )
+    this.pluginShutdown()
   }
 
   pluginShutdown() {
     // A function that is called when the plugin fails to load or Homebridge restarts
+    this.stopped = true
     try {
+      // Stop waiting for the next try of the setup
+      if (this.setupRetryTimer) {
+        clearTimeout(this.setupRetryTimer)
+        this.setupRetryTimer = undefined
+      }
+
       // Stop the refresh intervals
       Object.keys(this.refreshIntervals || {}).forEach((id) => {
         clearInterval(this.refreshIntervals[id])
@@ -676,11 +750,15 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
   /**
    * Attempt to log in to Ecovacs/Yeedi. Transient failures (e.g. a temporary
    * 'connect to it server' error, code 1300) are retried with a short backoff
-   * so a passing cloud blip doesn't disable the whole plugin until the next
-   * restart.
+   * so a passing cloud blip does not delay the setup by minutes (see
+   * connectAndSetUp for what happens after the last attempt).
    */
-  async performLogin(): Promise<void> {
-    const maxLoginAttempts = 3
+  async performLogin(maxLoginAttempts = 3): Promise<void> {
+    await this.tryLogin(maxLoginAttempts)
+    this.loggedIn = true
+  }
+
+  async tryLogin(maxLoginAttempts: number): Promise<void> {
     for (let attempt = 1; ; attempt += 1) {
       try {
         await this.ecovacsAPI.connect(
@@ -714,8 +792,8 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
           )
           return
         }
-        // Out of attempts - let the outer handler disable the plugin.
-        if (attempt >= maxLoginAttempts) {
+        // Out of attempts, or a wrong password, which stays wrong
+        if (attempt >= maxLoginAttempts || isWrongPassword(err)) {
           throw err
         }
         // Otherwise wait with a simple linear backoff and try again.
@@ -740,17 +818,21 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
    * caller concludes the session itself is dead.
    */
   async getDeviceListSafe(attempts = 1): Promise<any[] | undefined> {
+    // Why the last attempt failed, for whoever has to decide what to do next
+    this.deviceListError = undefined
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       if (attempt > 1) {
         await sleep(attempt * 5)
       }
       try {
         const deviceList = await this.ecovacsAPI.devices()
+        this.deviceListError = undefined
         if (Array.isArray(deviceList)) {
           return deviceList
         }
         this.log.debugWarn('%s (attempt %s/%s).', platformLang.deviceListFail, attempt, attempts)
       } catch (err) {
+        this.deviceListError = err
         this.log.debugWarn('%s (attempt %s/%s) %s.', platformLang.deviceListFail, attempt, attempts, parseError(err))
       }
     }

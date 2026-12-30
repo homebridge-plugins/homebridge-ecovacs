@@ -82,6 +82,7 @@ export default {
   sessionRenewed: 'The Ecovacs login session has been renewed before its expiry',
   sessionRenewFail: 'Could not renew the Ecovacs login session in the background, the current session continues:',
   sessionStale: 'The saved Ecovacs login session was not accepted, logging in freshly',
+  setupRetry: 'Could not connect to Ecovacs, so the robots cannot be controlled yet. Trying again in',
   speedFail: 'sending speed update failed as',
   stop: 'stop',
   storageSetupErr: 'Session storage could not be set up:',

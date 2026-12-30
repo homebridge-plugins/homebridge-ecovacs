@@ -7,6 +7,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 ### Changed
 
 - chore(github): let Dependabot check for updates once a month, with small updates together
+- fix: keep trying to connect when the internet is not there yet at the start
 
 ## v8.6.0 (2026-12-30)
 
