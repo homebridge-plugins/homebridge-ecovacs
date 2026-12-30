@@ -30,7 +30,7 @@ import process from 'node:process'
 
 import { harmlessError } from '../utils/device-errors.js'
 import { renewDeviceToken } from '../utils/device-token.js'
-import { isCleaningReport } from '../utils/functions.js'
+import { isCleaningReport, reportCounts } from '../utils/functions.js'
 import platformLang from '../utils/lang-en.js'
 import { canReadRoomList, decodeMapSetV2Rooms, freeCleanValue, workStateCleanReport } from '../utils/work-state-robots.js'
 import { BaseMatterAccessory } from './BaseMatterAccessory.js'
@@ -185,6 +185,11 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
   private sentOperationalState?: number
   private sentRunMode?: number
   private sentBatChargeState?: number
+
+  // The run mode the last reports added up to, and when Home last chose one
+  // (see reportCounts)
+  private reportedRunMode?: number
+  private runModeChosenAt?: number
 
   /** Accumulated map data: mapId → mapName */
   private readonly mapsById = new Map<number, string>()
@@ -741,7 +746,9 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     const batChargeState = this.batChargeState()
 
     const updates: Promise<boolean>[] = []
-    if (runMode !== this.sentRunMode) {
+    const changed = runMode !== this.reportedRunMode
+    this.reportedRunMode = runMode
+    if (runMode !== this.sentRunMode && reportCounts(changed, this.runModeChosenAt)) {
       this.sentRunMode = runMode
       updates.push(this.updateState('rvcRunMode', { currentMode: runMode }))
     }
@@ -812,6 +819,11 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       default:
         throw this.cannotRun(`unsupported run mode: ${request.newMode}`)
     }
+    // Homebridge sets the new mode itself once this returns, so that is what
+    // Home shows from now on. Without this, a robot that did not start and kept
+    // reporting idle looked unchanged, and Home went on showing Cleaning
+    this.sentRunMode = request.newMode
+    this.runModeChosenAt = Date.now()
   }
 
   private async handleChangeCleanMode(request: MatterRequests.ChangeToMode): Promise<void> {

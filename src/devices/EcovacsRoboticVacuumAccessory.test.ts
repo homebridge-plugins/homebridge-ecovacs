@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { EcovacsRoboticVacuumAccessory } from './EcovacsRoboticVacuumAccessory.js'
 
@@ -895,5 +895,68 @@ describe('ecovacsRoboticVacuumAccessory command logging (#161)', () => {
     await (vacuum as any).handlers.rvcCleanMode.changeToMode({ newMode: 4 })
 
     expect(log.debug).toHaveBeenCalledWith('[Deebot] sending update [SetCleanSpeed: 4]')
+  })
+})
+
+describe('ecovacsRoboticVacuumAccessory when Home shows another run mode than the robot reports', () => {
+  // Home chooses a run mode: Homebridge sets it itself once the handler is done
+  async function choose(vacuum: any, state: Record<string, Record<string, unknown>>, newMode: number) {
+    await vacuum.handlers.rvcRunMode.changeToMode({ newMode })
+    state.rvcRunMode = { currentMode: newMode }
+  }
+
+  async function makeIdleVacuum() {
+    const made = makeVacuum()
+    await made.vacuum.markRegistered()
+    Object.assign(made.control, { is_ready: true })
+    made.control.emit('CleanReport', 'idle')
+    made.control.emit('ChargeState', 'idle')
+    await settle()
+    return made
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('goes back to Idle when the robot does not start and keeps reporting idle', async () => {
+    const { vacuum, control, state } = await makeIdleVacuum()
+    await choose(vacuum, state, 1)
+
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 60_000)
+    control.emit('CleanReport', 'idle')
+    await settle()
+
+    expect(state.rvcRunMode.currentMode).toBe(0)
+  })
+
+  it('goes back to Cleaning when the robot does not go home', async () => {
+    const { vacuum, control, state } = await makeIdleVacuum()
+    control.emit('CleanReport', 'auto')
+    await settle()
+    await choose(vacuum, state, 0)
+
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 60_000)
+    control.emit('CleanReport', 'auto')
+    await settle()
+
+    expect(state.rvcRunMode.currentMode).toBe(1)
+  })
+
+  it('is not set back by an old report that arrives just after the start', async () => {
+    const { vacuum, control, state } = await makeIdleVacuum()
+    await choose(vacuum, state, 1)
+
+    control.emit('ChargeState', 'idle')
+    control.emit('CleanReport', 'idle')
+    await settle()
+    expect(state.rvcRunMode.currentMode).toBe(1)
+
+    control.emit('CleanReport', 'auto')
+    control.emit('CleanReport', 'idle')
+    await settle()
+    expect(state.rvcRunMode.currentMode).toBe(0)
   })
 })
