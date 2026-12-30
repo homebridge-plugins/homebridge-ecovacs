@@ -61,6 +61,8 @@ export default {
   invalidUsername: 'Invalid username',
   loginBorrowed: 'Logged in using the newer version of the ecovacs-deebot library, as Ecovacs no longer accepts logins from the stable version for this account. Devices continue to run on the stable version as normal',
   lowBattMsg: 'Device has low battery - ',
+  matterNotPublished: 'The Matter vacuum could not be published, so the HomeKit accessory stays in Home, with its room and automations. It cannot be controlled for now. Look for the Matter error above and restart Homebridge, or turn Matter off for this bridge',
+  matterReplaces: 'The Matter vacuum is published, so the HomeKit accessory is now removed, with its room and automations. Add the Matter vacuum to Home with the pairing code in the log or on the My Devices tab of the plugin settings',
   missingCreds: 'credentials missing from config',
   noCommandForArea: 'returning no command for predefined area',
   noTypeForArea: 'returning no type for predefined area',

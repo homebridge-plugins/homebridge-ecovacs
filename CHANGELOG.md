@@ -10,6 +10,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - fix: correct home when a robot does not do what was tapped, and keeps reporting the same state
 - fix: renew the login session after a normal login too, so commands keep working after a week
 - fix: accept a base64 password for accounts that need the newer ecovacs login
+- fix(matter): keep the homekit vacuum until the matter one is really published
 
 ## v8.6.0 (2026-12-30)
 

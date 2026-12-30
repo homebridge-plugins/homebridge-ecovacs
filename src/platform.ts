@@ -690,6 +690,8 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
           await vacuum.markRegistered()
         }
 
+        await this.replaceHapAccessories()
+
         this.log('[Matter] Registration complete.')
       }
     } else {
@@ -700,6 +702,26 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
 
     // Setup successful
     this.log('%s.', platformLang.complete)
+  }
+
+  /**
+   * Remove the HomeKit accessory of each robot that is now a Matter vacuum. This
+   * takes its room and automations with it, so only once Matter really has the
+   * vacuum: Homebridge just logs it when publishing fails (no free port, say).
+   */
+  async replaceHapAccessories(): Promise<void> {
+    for (const [did, vacuum] of this.matterVacuumMap) {
+      const accessory = devicesInHB.get(this.api.hap.uuid.generate(did))
+      if (!accessory) {
+        continue
+      }
+      if (await vacuum.isPublished()) {
+        this.log.warn('[%s] %s.', accessory.displayName, platformLang.matterReplaces)
+        this.removeAccessory(accessory)
+      } else {
+        this.log.warn('[%s] %s.', accessory.displayName, platformLang.matterNotPublished)
+      }
+    }
   }
 
   /** Say why the plugin cannot run, and stop everything it started. */
@@ -1828,12 +1850,6 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
   initialiseMatterOnlyDevice(device) {
     const dName = device.nick || device.did
     try {
-      // Remove any existing HAP accessory for this device to avoid duplicates
-      const uuid = this.api.hap.uuid.generate(device.did)
-      if (devicesInHB.has(uuid)) {
-        this.removeAccessory(devicesInHB.get(uuid))
-      }
-
       // Load the device control object from Ecovacs/Yeedi
       const loadedDevice = this.ecovacsAPI.getVacBot(
         this.ecovacsAPI.uid,

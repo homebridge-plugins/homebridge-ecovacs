@@ -1093,6 +1093,11 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
   // Private helpers
   // ──────────────────────────────────────────────────────────────────────────
 
+  /** Whether Homebridge really has this vacuum on Matter: it only logs a failure to publish one */
+  public async isPublished(): Promise<boolean> {
+    return await this.readState('rvcRunMode') !== undefined
+  }
+
   /** Disconnect the underlying device control (called during plugin shutdown). */
   public disconnect(): void {
     if (this.control?.is_ready) {
