@@ -250,3 +250,20 @@ describe('the background session renewal on the new login', () => {
     vi.useRealTimers()
   })
 })
+
+describe('renewing a session from the normal login', () => {
+  it('goes over to the new login when Ecovacs no longer takes the old one', async () => {
+    stubServer({ trusted: true })
+    const platform = makePlatform()
+    platform.normalLogin = true
+    platform.createEcovacsAPI = () => ({
+      connect: async () => Promise.reject(new Error('Failure code 1013: please update')),
+    })
+
+    await platform.quietSessionRefresh()
+
+    expect(platform.ecovacsAPI.user_access_token).toBe('session-for-login-token')
+    expect(sentCodes()).toHaveLength(0)
+    expect(platform.normalLogin).toBe(false)
+  })
+})
