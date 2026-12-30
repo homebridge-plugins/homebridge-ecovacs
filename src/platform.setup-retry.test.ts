@@ -40,6 +40,23 @@ vi.mock('./utils/functions.js', async importOriginal => ({
   sleep: vi.fn(async () => {}),
 }))
 
+// The fake clock does not wait for the disk: on a slow one, an hour went by while
+// the plugin was still reading its saved session. So the session is kept in memory
+vi.mock('node-persist', () => ({
+  default: {
+    create: () => {
+      const items = new Map<string, unknown>()
+      return {
+        init: async () => {},
+        getItem: async (key: string) => items.get(key),
+        setItem: async (key: string, value: unknown) => {
+          items.set(key, value)
+        },
+      }
+    },
+  },
+}))
+
 const MINUTE = 60 * 1000
 const offline = () => Promise.reject(Object.assign(new Error('getaddrinfo ENOTFOUND gl-gb-api.ecovacs.com'), { code: 'ENOTFOUND' }))
 const refuse = (message: string) => () => Promise.reject(new Error(message))
