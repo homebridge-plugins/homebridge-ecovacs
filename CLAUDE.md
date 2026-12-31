@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-- `npm run build` — `rimraf ./dist && tsc && npm run plugin-ui`. The `plugin-ui` step copies `src/homebridge-ui/` into `dist/`; if you only run `tsc`, the custom UI server (a plain `.js` file) won't end up in `dist` and the plugin will load without it.
+- `npm run build` — `rimraf ./dist && tsc && npm run plugin-ui`. The `plugin-ui` step copies the custom UI server (plain `.js` files) from `src/homebridge-ui/` into `dist/`, and makes the settings page out of the `ui` folder with `@bwp91/plugin-ui-kit`. If you only run `tsc`, both are missing from `dist` and the plugin will load without them.
 - `npm run lint` — ESLint with `--max-warnings=0`. CI fails on any warning. `npm run lint:fix` to autofix.
 - `npm start` — runs `homebridge -U ./test/hbConfig -D`. The `./test/hbConfig` directory is gitignored; create it locally with a `config.json` containing your Ecovacs credentials before running.
 - `npm run watch` — `npm link` + `nodemon`, which re-runs `tsc`, copies the UI, and restarts homebridge in debug mode on `src/**/*.ts` changes.
