@@ -38,7 +38,7 @@ The platform sets `this.isBeta = process.argv.includes('-D')`. When `-D` is pass
 
 ### Ecovacs library
 
-`@homebridge-plugins/ecovacs-deebot` is our own copy of `ecovacs-deebot`, without its packages with known security problems. It has two versions inside: the main import is 0.9.6-beta.12, and `/alpha` is 1.0.0-alpha.23, used for logins that need a verification code and for robots that the first one does not know. Keep it pinned to an exact version. `src/utils/quiet-library-logging.ts` stops the library from printing every event.
+`@homebridge-plugins/ecovacs-deebot` is our own copy of `ecovacs-deebot`, without its packages with known security problems. It has two versions inside: the main import is 0.9.6-beta.12, and `/alpha` is 1.0.0-alpha.26, used for logins that need a verification code and for robots that the first one does not know. Keep it pinned to an exact version. `src/utils/quiet-library-logging.ts` stops the library from printing every event.
 
 ## Conventions
 

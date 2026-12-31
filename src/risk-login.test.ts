@@ -334,3 +334,105 @@ describe('a base64 password on an account that needs the new login', () => {
     expect(passwords()).toEqual(['password'])
   })
 })
+
+/**
+ * Ecovacs can answer a login with the password by asking for an emailed code,
+ * about once a week. The renewal logged in with the password, so it failed then,
+ * and the plugin stopped until somebody entered a new code.
+ */
+describe('using the saved account session, not the password', () => {
+  const logins = () => fake.seen.filter(s => s.path.endsWith('/user/login2')).length
+
+  async function loggedIn() {
+    stubServer({ trusted: true })
+    const platform = makePlatform()
+    await platform.loginViaAlphaLibrary()
+    expect(logins()).toBe(1)
+    // from here on Ecovacs asks for a code when the password is used
+    stubServer()
+    platform.ecovacsAPI.user_access_token = 'old-token'
+    return platform
+  }
+
+  const refuse = () => vi.spyOn(alphaLib.EcoVacsAPI.prototype, 'completeLogin')
+    .mockRejectedValue(new alphaLib.AuthError('Failure code 0004: expired', '0004'))
+
+  it('renews without the password, again and again', async () => {
+    const platform = await loggedIn()
+
+    for (let week = 0; week < 3; week += 1) {
+      platform.ecovacsAPI.user_access_token = 'old-token'
+      await platform.quietSessionRefresh()
+      expect(platform.ecovacsAPI.user_access_token).toBe('session-for-login-token')
+    }
+
+    expect(logins()).toBe(0)
+  })
+
+  it('needs no new code after Homebridge was off for longer than a session lasts', async () => {
+    const platform = await loggedIn()
+
+    await platform.loginViaAlphaLibrary()
+
+    expect(platform.ecovacsAPI.user_access_token).toBe('session-for-login-token')
+    expect(logins()).toBe(0)
+    expect(sentCodes()).toHaveLength(0)
+  })
+
+  it('logs in with the password when Ecovacs refuses the saved session', async () => {
+    const platform = await loggedIn()
+    refuse()
+
+    await expect(platform.loginViaAlphaLibrary()).rejects.toThrow(platformLang.verifyCodeSent)
+
+    expect(logins()).toBe(1)
+    expect(sentCodes()).toHaveLength(1)
+  })
+
+  it('does not use the password when Ecovacs cannot be reached', async () => {
+    const platform = await loggedIn()
+    vi.spyOn(alphaLib.EcoVacsAPI.prototype, 'completeLogin').mockRejectedValue(new Error('getaddrinfo ENOTFOUND'))
+
+    await expect(platform.loginViaAlphaLibrary()).rejects.toThrow('ENOTFOUND')
+
+    expect(logins()).toBe(0)
+  })
+
+  it('does not use the session of another account', async () => {
+    const platform = await loggedIn()
+    platform.config.username = 'somebody@example.com'
+
+    await expect(platform.loginViaAlphaLibrary()).rejects.toThrow(platformLang.verifyCodeSent)
+
+    expect(logins()).toBe(1)
+  })
+})
+
+describe('a yeedi account that needs an emailed code', () => {
+  it('is sent one, and logs in with it after a restart', async () => {
+    const platform = makePlatform()
+    platform.config.useYeedi = true
+    const asked: [string, any][] = []
+    vi.spyOn(alphaLib.EcoVacsAPI.prototype, 'encryptAccount').mockImplementation(async account => `secret ${account}`)
+    vi.spyOn(alphaLib.EcoVacsAPI.prototype, 'callVerificationApi').mockImplementation(async (path: any, params: any) => {
+      asked.push([path, params])
+      return { uid: 'uid-1', accessToken: 'login-token' }
+    })
+
+    await expect(platform.loginViaAlphaLibrary()).rejects.toThrow(platformLang.verifyCodeSent)
+    expect(asked).toEqual([
+      [
+        'user/sendEmailVerifyCode',
+        expect.objectContaining({ verifyType: 'EMAIL_VERIFY_DEVICE', encryptEmail: 'secret owner@example.com' }),
+      ],
+    ])
+
+    platform.config.verificationCode = ' 123456'
+    await platform.loginViaAlphaLibrary()
+    expect(asked[1]).toEqual([
+      'user/verifyDevice',
+      expect.objectContaining({ verifyCode: '123456', encryptAccount: 'secret owner@example.com' }),
+    ])
+    expect(platform.ecovacsAPI.user_access_token).toBe('session-for-login-token')
+  })
+})

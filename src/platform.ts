@@ -24,6 +24,7 @@ import platformConsts from './utils/constants.js'
 import platformChars from './utils/custom-chars.js'
 import { harmlessError, isCanvasMissing } from './utils/device-errors.js'
 import { keepTokenExpiry, renewDeviceToken } from './utils/device-token.js'
+import { sendDeviceCode, verifyDevice } from './utils/device-verification.js'
 import { decodePassword, isCleaningReport, matterPollInterval, parseError, reportCounts, sleep } from './utils/functions.js'
 import platformLang from './utils/lang-en.js'
 import { quietEcovacsEventLogging } from './utils/quiet-library-logging.js'
@@ -921,7 +922,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
     }
   }
 
-  async saveSessionCache(uid: string, token: string, expiresAt: number | undefined, usedCode: string | undefined): Promise<void> {
+  async saveSessionCache(uid: string, token: string, expiresAt: number | undefined, usedCode: string | undefined, accountSession?: unknown): Promise<void> {
     this.sessionSavedByLogin = true
     if (!this.storageClientData) {
       return
@@ -943,6 +944,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         token,
         expiresAt,
         usedCode,
+        accountSession,
       })
       this.scheduleSessionRefresh(expiresAt)
     } catch (err) {
@@ -1006,7 +1008,9 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         countries[this.config.countryCode].continent,
         this.config.useYeedi ? 'yeedi.com' : 'ecovacs.com',
       )
-      if (RiskLogin.applies(verifier.authDomain, this.config.countryCode)) {
+      if (await this.restoreAccountSession(verifier, alphaLib)) {
+        this.log.debug('%s.', platformLang.sessionNoPassword)
+      } else if (RiskLogin.applies(verifier.authDomain, this.config.countryCode)) {
         // Ecovacs' current login (#336). A device it no longer trusts gets a
         // risk ticket here, and asking for a code would email the owner, so
         // that is left to the next restart, as below
@@ -1017,10 +1021,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         }
         await risk.finish(result.uid, result.accessToken)
       } else {
-        await this.withPassword(password => verifier.connect(
-          this.config.username,
-          alphaLib.EcoVacsAPI.md5(password),
-        ))
+        await this.withPassword(password => verifier.connect(this.config.username, password))
       }
       if (!verifier.uid || !verifier.user_access_token) {
         throw new Error(platformLang.verifyStableFail)
@@ -1037,6 +1038,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         verifier.user_access_token,
         credentials.expiresAt ?? undefined,
         undefined,
+        verifier.getAccountSession?.(),
       )
       this.log('%s.', platformLang.sessionRenewed)
     } catch (err) {
@@ -1083,6 +1085,42 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
     this.renewDeviceTokens(renewed.user_access_token)
     this.scheduleSessionRefresh(renewed.tokenExpiresAt)
     return true
+  }
+
+  /**
+   * Get a new token with the saved account session, so without the password.
+   * Ecovacs can answer a login with the password by asking for an emailed code,
+   * about once a week, and nobody is there to enter it.
+   *
+   * @returns false when there is no saved session, or Ecovacs refuses it, so a
+   *   login with the password is needed. Throws when Ecovacs cannot be reached
+   */
+  async restoreAccountSession(verifier: any, alphaLib: any): Promise<boolean> {
+    if (!this.storageClientData) {
+      return false
+    }
+    let session: unknown
+    try {
+      const saved = await this.storageData.getItem('ecovacs_session')
+      session = saved?.account === this.sessionAccountKey()
+        ? saved.accountSession
+        : undefined
+    } catch (err) {
+      this.log.debugWarn('%s %s.', platformLang.storageSetupErr, parseError(err))
+    }
+    if (!session) {
+      return false
+    }
+    try {
+      await verifier.restoreAccountSession(session)
+      return true
+    } catch (err) {
+      if (!(err instanceof alphaLib.AccountSessionRejected)) {
+        throw err
+      }
+      this.log.debug('%s %s.', platformLang.sessionRenewFail, parseError(err))
+      return false
+    }
   }
 
   /** Give every running robot the renewed token (see renewDeviceToken) */
@@ -1159,31 +1197,32 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         // Treat as no spent code on any storage error
       }
     }
+    if (await this.restoreAccountSession(verifier, alphaLib)) {
+      await this.adoptVerifierSession(verifier, spentCode)
+      return
+    }
     if (RiskLogin.applies(verifier.authDomain, this.config.countryCode)) {
       await this.loginWithRiskCheck(verifier, alphaLib, spentCode)
       return
     }
     let codeUsed: string | undefined
     try {
-      await this.withPassword(password => verifier.connect(
-        this.config.username,
-        alphaLib.EcoVacsAPI.md5(password),
-      ))
+      await this.withPassword(password => verifier.connect(this.config.username, password))
     } catch (err) {
-      if (!(err instanceof alphaLib.DeviceVerificationRequired)) {
+      if (!err.message?.includes('1013')) {
         throw err
       }
       if (!this.config.verificationCode || this.config.verificationCode === spentCode) {
-        await verifier.requestDeviceVerificationCode()
+        await sendDeviceCode(verifier, this.config.username)
         throw new Error(platformLang.verifyCodeSent)
       }
       try {
-        await verifier.verifyDevice(this.config.verificationCode)
+        await verifyDevice(verifier, this.config.username, this.config.verificationCode)
         codeUsed = this.config.verificationCode
         this.log('%s.', platformLang.verifySuccess)
       } catch (verifyErr) {
         if (verifyErr instanceof alphaLib.InvalidVerificationCode) {
-          await verifier.requestDeviceVerificationCode()
+          await sendDeviceCode(verifier, this.config.username)
           throw new Error(platformLang.verifyCodeInvalid)
         }
         throw verifyErr
@@ -1211,6 +1250,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       verifier.user_access_token,
       credentials.expiresAt ?? undefined,
       usedCode,
+      verifier.getAccountSession?.(),
     )
   }
 

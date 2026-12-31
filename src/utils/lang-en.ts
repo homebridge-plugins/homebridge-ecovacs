@@ -83,6 +83,7 @@ export default {
   sessionReconnect: 'Connecting again with the renewed Ecovacs login session',
   sessionRenewed: 'The Ecovacs login session has been renewed before its expiry',
   sessionRenewFail: 'Could not renew the Ecovacs login session in the background, the current session continues:',
+  sessionNoPassword: 'Using the saved account session, no password needed',
   sessionRenewPassword: 'Ecovacs did not accept your password when the login session was renewed, so the robots will soon stop reacting. Please check the password in the plugin settings and restart Homebridge',
   sessionStale: 'The saved Ecovacs login session was not accepted, logging in freshly',
   setupRetry: 'Could not connect to Ecovacs, so the robots cannot be controlled yet. Trying again in',
