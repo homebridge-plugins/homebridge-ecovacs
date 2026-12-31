@@ -43,6 +43,6 @@ describe('library dependency', () => {
 
   it('has the two versions of ecovacs-deebot that the plugin was made for', () => {
     expect(require('@homebridge-plugins/ecovacs-deebot/stable/package.json').version).toBe('0.9.6-beta.12')
-    expect(require('@homebridge-plugins/ecovacs-deebot/alpha/package.json').version).toBe('1.0.0-alpha.23')
+    expect(require('@homebridge-plugins/ecovacs-deebot/alpha/package.json').version).toBe('1.0.0-alpha.26')
   })
 })

@@ -26,13 +26,9 @@ const require = createRequire(import.meta.url)
  * The `uid` + `accessToken` then go through the same `getAuthCode` →
  * `loginByItToken` exchange as before, which this leaves to the alpha library.
  *
- * Why here and not in the library: the upstream fix is an unmerged draft that
- * also changes `connect()` to take the plain password instead of its hash,
- * which breaks every other caller. We only need the four requests, and the
- * signing scheme is the library's own (`buildQueryList` and its app keys), so
- * this borrows those from the alpha instance the plugin already creates and
- * makes the requests itself. Once a library release has the new login, this
- * file can go.
+ * The library has the same requests since 1.0.0-alpha.26. This file stays for
+ * now, because the plugin keeps the risk ticket and the `verifyId` over a restart
+ * (the owner enters the code in the settings), and the library does not.
  */
 
 /** The Ecovacs app version these requests were captured from. */
@@ -185,9 +181,11 @@ export class RiskLogin {
     return { uid: data.uid, accessToken: data.accessToken }
   }
 
-  /** Swap the login token for a session token, on the alpha instance. */
+  /**
+   * Swap the login token for a session token, on the alpha instance. That also
+   * keeps the login token, to renew the session later without the password.
+   */
   async finish(uid: string, accessToken: string): Promise<void> {
-    this.api.uid = uid
-    await this.api.completeLogin(accessToken)
+    await this.api.loginWithAccountToken(uid, accessToken)
   }
 }
