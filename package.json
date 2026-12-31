@@ -72,7 +72,7 @@
     "changelog:sync": "node .github/scripts/sync-changelog.mjs"
   },
   "dependencies": {
-    "@homebridge-plugins/ecovacs-deebot": "1.0.2-beta.1",
+    "@homebridge-plugins/ecovacs-deebot": "1.0.2-beta.2",
     "@homebridge/plugin-ui-utils": "^2.3.1",
     "node-persist": "^4.0.4"
   },
