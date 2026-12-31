@@ -2,6 +2,12 @@
 
 All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be documented in this file.
 
+## v8.6.1 (Pending Release)
+
+### Changed
+
+- chore(github): let Dependabot check for updates once a month, with small updates together
+
 ## v8.6.0 (2026-12-30)
 
 ### Changed
