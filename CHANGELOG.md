@@ -18,6 +18,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - fix: stop at a wrong password in the newer ecovacs login, and try it as base64 there too
 - feat: renew the login session without the password, so fewer emailed codes are needed
 - feat: support the deebot t9+ and t9 power with class dj8zpr
+- chore(deps): update our ecovacs library, for newer versions of the packages chalk, debug and xmpp
 
 ## v8.6.0 (2026-12-30)
 
