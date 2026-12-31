@@ -7,7 +7,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run build` — `rimraf ./dist && tsc && npm run plugin-ui`. The `plugin-ui` step copies the custom UI server (plain `.js` files) from `src/homebridge-ui/` into `dist/`, and makes the settings page out of the `ui` folder with `@bwp91/plugin-ui-kit`. If you only run `tsc`, both are missing from `dist` and the plugin will load without them.
 - `npm run lint` — ESLint with `--max-warnings=0`. CI fails on any warning. `npm run lint:fix` to autofix.
 - `npm start` — runs `homebridge -U ./test/hbConfig -D`. The `./test/hbConfig` directory is gitignored; create it locally with a `config.json` containing your Ecovacs credentials before running.
-- `npm run watch` — `npm link` + `nodemon`, which re-runs `tsc`, copies the UI, and restarts homebridge in debug mode on `src/**/*.ts` changes.
 - `npm run prepublishOnly` — runs lint then build; runs automatically on publish.
 - No test runner is configured. CI (`.github/workflows/build.yml`) runs lint only on Node 22.x and 24.x.
 
@@ -34,7 +33,7 @@ The selector is `this.api.isMatterEnabled?.()` inside `initialiseDevice`: when t
 
 ### Debug mode
 
-The platform sets `this.isBeta = process.argv.includes('-D')`. When `-D` is passed (this is what `npm start` and `npm run watch` do via the homebridge `-D` flag), `log.debug` and `log.debugWarn` are aliased to the regular log so debug output is visible. In normal mode they're `() => {}` no-ops. Per-accessory `accessory.logDebug` follows the same pattern.
+The platform sets `this.isBeta = process.argv.includes('-D')`. When `-D` is passed (this is what `npm start` does via the homebridge `-D` flag), `log.debug` and `log.debugWarn` are aliased to the regular log so debug output is visible. In normal mode they're `() => {}` no-ops. Per-accessory `accessory.logDebug` follows the same pattern.
 
 ### Ecovacs library
 

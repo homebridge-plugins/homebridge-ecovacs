@@ -62,7 +62,6 @@
     "build": "rimraf ./dist && tsc && npm run plugin-ui",
     "start": "homebridge -U ./test/hbConfig -D",
     "plugin-ui": "cp -r ./src/homebridge-ui ./dist/ && ui-kit check && ui-kit build",
-    "watch": "npm run build && npm link && nodemon",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "npm run lint -- --fix",
     "prepublishOnly": "npm run lint && npm run build",
@@ -83,9 +82,7 @@
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "homebridge": "^2.6.0",
-    "nodemon": "^3.1.15",
     "rimraf": "^6.1.7",
-    "ts-node": "^10.9.2",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },
