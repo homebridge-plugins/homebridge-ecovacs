@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run lint` — ESLint with `--max-warnings=0`. CI fails on any warning. `npm run lint:fix` to autofix.
 - `npm start` — runs `homebridge -U ./test/hbConfig -D`. The `./test/hbConfig` directory is gitignored; create it locally with a `config.json` containing your Ecovacs credentials before running.
 - `npm run prepublishOnly` — runs lint then build; runs automatically on publish.
-- No test runner is configured. CI (`.github/workflows/build.yml`) runs lint only on Node 22.x and 24.x.
+- `npm test` — vitest, colocated `src/**/*.test.ts` files. CI (`.github/workflows/build.yml`) runs lint, build and tests on Node 22, 24 and 26.
 
 ## Architecture
 

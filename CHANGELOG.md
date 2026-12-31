@@ -22,6 +22,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - feat(ui): use the shared settings page of the homebridge plugins
 - feat(matter): offer Vacuum / Mop / Vacuum and Mop clean modes (#340) (@pmarques)
 - chore: remove ts-node and nodemon, which nothing uses
+- ci: use the same build and release workflows as the other plugins
 
 ## v8.6.0 (2026-12-30)
 
