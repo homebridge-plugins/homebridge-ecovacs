@@ -9,7 +9,8 @@
  *   rvcRunMode + rvcOperationalState ← CleanReport and ChargeState events
  *                         together (Stopped / Running / Paused /
  *                         SeekingCharger / Charging / Docked)
- *   rvcCleanMode ← CleanSpeed events (Quiet / Standard / Max / Max+, or Vacuum / Max Clean on older robots)
+ *   rvcCleanMode ← CleanSpeed events (Quiet / Standard / Max / Max+, or Vacuum / Max Clean on older robots),
+ *                  or, on robots with a mop, the work mode (Vacuum and Mop / Vacuum / Mop)
  *   serviceArea ← spot areas of every map on the robot (Maps / MapSpotAreaInfo).
  *                 Ecovacs numbers areas per map (each map starts at 0), so
  *                 the Matter area ID is mapSlot * AREA_ID_MAP_STRIDE + the
@@ -21,6 +22,7 @@
  *   rvcOperationalState.pause → run('Pause')
  *   rvcOperationalState.resume → run('Resume'), or clean_V2 resume for getWorkState robots
  *   rvcOperationalState.goHome → the same as Idle
+ *   rvcCleanMode.changeToMode → run('SetCleanSpeed') | setWorkMode (robots with a mop)
  *   identify.identify → run('PlaySound')
  */
 
@@ -49,6 +51,45 @@ const QUIET = 2
 const MAX = 7
 const DEEP_CLEAN = 16384
 const VACUUM = 16385
+const MOP = 16386
+
+/**
+ * What a robot with a mop is offered besides the suction levels: the cleaning
+ * type, which Home shows as Vacuum / Mop / Vacuum and Mop. Each mode number is
+ * WORK_MODE_BASE plus the robot's own work mode number (getWorkMode /
+ * setWorkMode), where 3, mop after vacuum, is not offered. The base keeps them
+ * clear of the suction mode numbers
+ */
+const WORK_MODE_BASE = 10
+const WORK_MODE_VACUUM_AND_MOP = 0
+const WORK_MODE_VACUUM = 1
+const WORK_MODE_MOP = 2
+const WORK_MODE_MOP_AFTER_VACUUM = 3
+
+const WORK_MODES = [
+  {
+    label: 'Vacuum and Mop',
+    mode: WORK_MODE_BASE + WORK_MODE_VACUUM_AND_MOP,
+    modeTags: [
+      { value: VACUUM },
+      { value: MOP },
+    ],
+  },
+  {
+    label: 'Vacuum',
+    mode: WORK_MODE_BASE + WORK_MODE_VACUUM,
+    modeTags: [
+      { value: VACUUM },
+    ],
+  },
+  {
+    label: 'Mop',
+    mode: WORK_MODE_BASE + WORK_MODE_MOP,
+    modeTags: [
+      { value: MOP },
+    ],
+  },
+]
 
 /**
  * The suction levels to offer. Newer robots have four - silent, normal, high
@@ -60,7 +101,13 @@ const VACUUM = 16385
  * the Vacuum tag, so every level carries a power tag too - Standard has Auto,
  * the nearest common tag to a normal setting (#322)
  */
-function cleanModesFor(isV2: boolean) {
+function cleanModesFor(isV2: boolean, canMop: boolean) {
+  if (canMop) {
+    return [
+      ...WORK_MODES,
+      ...cleanModesFor(isV2, false),
+    ]
+  }
   if (!isV2) {
     return [
       {
@@ -135,6 +182,11 @@ export interface EcovacsDeviceInfo {
   /** Whether the device uses V2 commands (950-type). */
   isV2?: boolean
   /**
+   * Whether the robot has a mop (the library's mopping_system). It is then
+   * offered Vacuum / Mop / Vacuum and Mop besides the suction levels
+   */
+  canMop?: boolean
+  /**
    * The library does not list this model: ask it for getWorkState once it is
    * ready, and if it answers, talk to it the newer way (see
    * utils/work-state-robots.ts)
@@ -154,6 +206,22 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
   private control: any = null
 
   private readonly isV2?: boolean
+
+  /**
+   * Whether the clean mode list also offers the cleaning type (vacuum / mop).
+   * Checked against the list Matter really has in {@link markRegistered}
+   */
+  private canMop?: boolean
+
+  /** A work mode that arrived before that check */
+  private heldWorkMode?: number
+  private workModesChecked = false
+
+  // The last work mode and suction speed seen, or chosen in Home. One clean
+  // mode shows both, so it only changes when one of them does - a poll that
+  // finds them as they were must not switch it back to the other
+  private lastWorkMode?: number
+  private lastSpeed?: number
 
   /**
    * Whether the robot reports its state through getWorkState (newer robots
@@ -217,6 +285,8 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
   constructor(api: API, log: Logger, device: EcovacsDeviceInfo) {
     const serialNumber = device.did
     const isV2 = device.isV2 ?? false
+    // The work mode commands are the newer robots' (V2)
+    const canMop = (device.canMop ?? false) && isV2
     const manufacturer = device.company || 'Ecovacs'
     const rawModel = device.model || 'Deebot'
 
@@ -275,13 +345,13 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
         },
 
         // ── Clean Mode ────────────────────────────────────────────────
-        // Driven by Ecovacs CleanSpeed events. The device does not yet report
-        // Mop / Vacuum & Mop modes, so omitted to avoid a stale state.
-        // ⚠️ Matter fixes this list at pairing (and Homebridge keeps the cached
-        // one for a restored accessory), so a change here only reaches a
-        // vacuum added afresh
+        // Driven by Ecovacs CleanSpeed events, or, on a robot with a mop, by
+        // its work mode (Vacuum and Mop / Vacuum / Mop).
+        // ⚠️ A vacuum that is already paired can keep its old list: Homebridge
+        // before 2.5.1 always keeps the cached one. So check what Matter really
+        // has before sending a mode that is new here (see markRegistered)
         rvcCleanMode: {
-          supportedModes: cleanModesFor(isV2),
+          supportedModes: cleanModesFor(isV2, canMop),
           currentMode: 0,
         },
 
@@ -344,11 +414,32 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     })
 
     this.isV2 = isV2
+    this.canMop = canMop
     if (device.probeWorkState) {
       this.workStateMode = 'pending'
     }
     this.onWorkStateEnabled = device.onWorkStateEnabled
     this.logInfo('Matter accessory initialized (waiting for device connection).')
+  }
+
+  /**
+   * A vacuum paired before the cleaning type was offered can still have the old
+   * list of clean modes, and Matter refuses a mode that is not in it. Such a
+   * vacuum keeps showing the suction level only
+   */
+  public override async markRegistered(): Promise<void> {
+    if (this.canMop) {
+      const listed = (await this.readState('rvcCleanMode'))?.supportedModes ?? []
+      this.canMop = WORK_MODES.every(({ mode }) => listed.some(item => item.mode === mode))
+      if (!this.canMop) {
+        this.logInfo('Home still has the old list of clean modes for this robot. To get Vacuum, Mop, and Vacuum and Mop, remove the robot from Home, use Reset Pairing in the plugin settings, restart Homebridge, and add the robot again.')
+      }
+    }
+    await super.markRegistered()
+    this.workModesChecked = true
+    if (this.heldWorkMode !== undefined) {
+      this.applyWorkMode(this.heldWorkMode)
+    }
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -375,7 +466,7 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       } else {
         this.probeWorkState()
       }
-      this.runCommand('GetCleanSpeed')
+      this.requestCleanMode()
       this.runCommand('GetMaps')
     })
 
@@ -787,6 +878,47 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     })
   }
 
+  /** Ask for what the clean mode shows: the suction level, and the work mode of a robot with a mop */
+  public requestCleanMode(): void {
+    this.runCommand('GetCleanSpeed')
+    if (this.canMop) {
+      this.sendNamedCommand('getWorkMode')
+    }
+  }
+
+  /**
+   * A getWorkMode reply: 0 vacuum and mop, 1 vacuum, 2 mop, 3 mop after
+   * vacuum (shown as vacuum and mop, the nearest one offered)
+   */
+  public applyWorkMode(mode: unknown): void {
+    const workMode = Number(mode)
+    if (!this.canMop || !Number.isInteger(workMode) || workMode < 0 || workMode > WORK_MODE_MOP_AFTER_VACUUM) {
+      this.logDebug(`Ignoring work mode ${String(mode)}`)
+      return
+    }
+    if (!this.workModesChecked) {
+      this.heldWorkMode = workMode
+      return
+    }
+    const shown = workMode === WORK_MODE_MOP_AFTER_VACUUM
+      ? WORK_MODE_VACUUM_AND_MOP
+      : workMode
+    if (shown === this.lastWorkMode) {
+      return
+    }
+    this.lastWorkMode = shown
+    void this.updateState('rvcCleanMode', { currentMode: WORK_MODE_BASE + shown })
+  }
+
+  /**
+   * The robot refused the work mode that Home chose, so forget it and ask what
+   * the robot really does. Until it says, the suction level is shown
+   */
+  public workModeRefused(): void {
+    this.lastWorkMode = undefined
+    this.requestCleanMode()
+  }
+
   /** Maps Ecovacs CleanSpeed to Matter rvcCleanMode. */
   private async onCleanSpeed(newVal: number): Promise<void> {
     let cleanMode = SPEED_TO_MODE[newVal] ?? 0
@@ -795,6 +927,18 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       cleanMode = [3, 4].includes(newVal)
         ? 3
         : 0
+    }
+    if (this.canMop) {
+      // The first reading only says where it stands - the clean mode starts
+      // out showing the work mode - and one that changes nothing sends nothing.
+      // With no work mode known (the robot may refuse getWorkMode), the suction
+      // level is all there is to show
+      const first = this.lastSpeed === undefined
+      const unchanged = cleanMode === this.lastSpeed
+      this.lastSpeed = cleanMode
+      if (this.lastWorkMode !== undefined && (first || unchanged)) {
+        return
+      }
     }
     await this.updateState('rvcCleanMode', { currentMode: cleanMode })
   }
@@ -829,9 +973,18 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
   private async handleChangeCleanMode(request: MatterRequests.ChangeToMode): Promise<void> {
     this.logInfo(`rvcCleanMode.changeToMode → ${request.newMode}`)
     this.requireDeviceReady()
+    if (this.canMop && WORK_MODES.some(({ mode }) => mode === request.newMode)) {
+      const workMode = request.newMode - WORK_MODE_BASE
+      this.lastWorkMode = workMode
+      this.sendNamedCommand('setWorkMode', { mode: workMode })
+      return
+    }
     const speed = MODE_TO_SPEED[request.newMode]
     if (speed === undefined || (!this.isV2 && ![0, 3].includes(request.newMode))) {
       throw this.cannotRun(`unsupported clean mode: ${request.newMode}`)
+    }
+    if (this.canMop) {
+      this.lastSpeed = request.newMode
     }
     this.runCommand('SetCleanSpeed', speed)
   }

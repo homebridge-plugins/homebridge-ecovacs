@@ -191,3 +191,19 @@ describe('start-up model line (#161)', () => {
     )
   })
 })
+
+describe('robots with a mop', () => {
+  it('asks the robot again when it refuses the work mode that Home chose, but not when it only refuses to tell it', () => {
+    const device = Object.assign(makeDevice('1vxt52', true), {
+      hasMoppingSystem: () => true,
+    })
+    makePlatform(device)
+    device.run.mockClear()
+
+    reply(device, 'getWorkMode', 20003)
+    expect(device.run).not.toHaveBeenCalled()
+
+    reply(device, 'setWorkMode', 20003)
+    expect(device.run).toHaveBeenCalledWith('GetCleanSpeed')
+  })
+})

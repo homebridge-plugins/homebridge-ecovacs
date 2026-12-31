@@ -15,6 +15,11 @@ function makeVacuum(isV2 = true, saved: Record<string, Record<string, unknown>> 
     if (cluster === 'serviceArea' && maps.length > 0 && areas.some(area => area.mapId === null)) {
       throw new Error('Areas must not have a null mapId when supportedMaps is defined')
     }
+    // And it refuses a mode that is not in the list
+    const modes = state[cluster]?.supportedModes as { mode: number }[] | undefined
+    if (modes && 'currentMode' in attributes && !modes.some(({ mode }) => mode === attributes.currentMode)) {
+      throw new Error(`Unsupported mode: ${attributes.currentMode}`)
+    }
     state[cluster] = {
       ...state[cluster],
       ...attributes,
@@ -45,6 +50,8 @@ function makeVacuum(isV2 = true, saved: Record<string, Record<string, unknown>> 
     isV2,
     ...extra,
   } as any)
+  // A vacuum that is new to Homebridge gets the clean modes the plugin lists
+  state.rvcCleanMode ??= structuredClone((vacuum as any).clusters.rvcCleanMode)
   const control = Object.assign(new EventEmitter(), {
     run: vi.fn(),
   })
@@ -273,6 +280,254 @@ describe('ecovacsRoboticVacuumAccessory suction levels (#322)', () => {
 
     expect(cleanModes(vacuum).map(mode => mode.label)).toEqual(['Vacuum', 'Max Clean'])
     expect(sent(updateAccessoryState, 'rvcCleanMode', 'currentMode')).toEqual([3])
+  })
+})
+
+describe('ecovacsRoboticVacuumAccessory cleaning type on a robot with a mop', () => {
+  function cleanModes(vacuum: unknown): { label: string, mode: number, modeTags: { value: number }[] }[] {
+    return (vacuum as any).clusters.rvcCleanMode.supportedModes
+  }
+
+  // A control that can send named commands, as the library's Generic does
+  function withNamedCommands(control: EventEmitter & { run: ReturnType<typeof vi.fn> }) {
+    const sendCommand = vi.fn()
+    class Generic {
+      constructor(public name: string, public payload: unknown) {}
+    }
+    Object.assign(control, {
+      is_ready: true,
+      sendCommand,
+      vacBotCommand: { Generic },
+    })
+    return sendCommand
+  }
+
+  const commandsSent = (sendCommand: ReturnType<typeof vi.fn>) =>
+    sendCommand.mock.calls.map(([command]) => [command.name, command.payload])
+
+  it('offers Vacuum, Mop and Vacuum and Mop besides the suction levels', () => {
+    const { vacuum } = makeVacuum(true, {}, { canMop: true })
+    const modes = cleanModes(vacuum)
+    const tags = Object.fromEntries(modes.map(mode => [
+      mode.label,
+      mode.modeTags.map(tag => tag.value).sort(),
+    ]))
+
+    expect(modes.map(mode => mode.label)).toEqual([
+      'Vacuum and Mop',
+      'Vacuum',
+      'Mop',
+      'Quiet',
+      'Standard',
+      'Max',
+      'Max+',
+    ])
+    expect(tags['Vacuum and Mop']).toEqual([16385, 16386])
+    expect(tags.Vacuum).toEqual([16385])
+    expect(tags.Mop).toEqual([16386])
+  })
+
+  it('gives every mode its own number and its own set of tags, as Matter requires', () => {
+    const { vacuum } = makeVacuum(true, {}, { canMop: true })
+    const modes = cleanModes(vacuum)
+    const tagSets = modes.map(mode => mode.modeTags.map(tag => tag.value).sort().join(','))
+
+    expect(new Set(modes.map(mode => mode.mode)).size).toBe(modes.length)
+    expect(new Set(tagSets).size).toBe(tagSets.length)
+  })
+
+  it('keeps the suction levels alone on a robot without a mop', () => {
+    const { vacuum } = makeVacuum(true, {}, { canMop: false })
+
+    expect(cleanModes(vacuum).map(mode => mode.label)).toEqual(['Quiet', 'Standard', 'Max', 'Max+'])
+  })
+
+  it('does not offer the cleaning type on an older robot, which has no work mode', () => {
+    const { vacuum } = makeVacuum(false, {}, { canMop: true })
+
+    expect(cleanModes(vacuum).map(mode => mode.label)).toEqual(['Vacuum', 'Max Clean'])
+  })
+
+  it('sends setWorkMode with the robot\'s own number when a type is chosen', async () => {
+    const { vacuum, control } = makeVacuum(true, {}, { canMop: true })
+    await vacuum.markRegistered()
+    const sendCommand = withNamedCommands(control)
+    const changeToMode = (vacuum as any).handlers.rvcCleanMode.changeToMode
+    const modeOf = (label: string) => cleanModes(vacuum).find(mode => mode.label === label)!.mode
+
+    await changeToMode({
+      newMode: modeOf('Mop'),
+    })
+    await changeToMode({
+      newMode: modeOf('Vacuum'),
+    })
+    await changeToMode({
+      newMode: modeOf('Vacuum and Mop'),
+    })
+
+    expect(commandsSent(sendCommand)).toEqual([
+      [
+        'setWorkMode',
+        { mode: 2 },
+      ],
+      [
+        'setWorkMode',
+        { mode: 1 },
+      ],
+      [
+        'setWorkMode',
+        { mode: 0 },
+      ],
+    ])
+    expect(control.run).not.toHaveBeenCalledWith('SetCleanSpeed', expect.anything())
+  })
+
+  it('still sets the suction speed when a level is chosen', async () => {
+    const { vacuum, control } = makeVacuum(true, {}, { canMop: true })
+    await vacuum.markRegistered()
+    const sendCommand = withNamedCommands(control)
+
+    await (vacuum as any).handlers.rvcCleanMode.changeToMode({ newMode: 4 })
+
+    expect(control.run).toHaveBeenCalledWith('SetCleanSpeed', 4)
+    expect(sendCommand).not.toHaveBeenCalled()
+  })
+
+  it('shows the work mode the robot reports', async () => {
+    const { vacuum, updateAccessoryState } = makeVacuum(true, {}, { canMop: true })
+    await vacuum.markRegistered()
+
+    vacuum.applyWorkMode(2)
+    await settle()
+    vacuum.applyWorkMode(1)
+    await settle()
+    // Mop after vacuum is shown as the nearest mode offered
+    vacuum.applyWorkMode(3)
+    await settle()
+    vacuum.applyWorkMode(9)
+    await settle()
+
+    expect(sent(updateAccessoryState, 'rvcCleanMode', 'currentMode')).toEqual([12, 11, 10])
+  })
+
+  it('shows what changed last, and does not switch back on a poll that finds nothing new', async () => {
+    const { vacuum, control, updateAccessoryState } = makeVacuum(true, {}, { canMop: true })
+    await vacuum.markRegistered()
+
+    // Startup: the work mode is shown, the speed only noted
+    vacuum.applyWorkMode(2)
+    control.emit('CleanSpeed', 2)
+    await settle()
+    // Home picks Max+, then a poll finds the work mode and speed as they were
+    control.emit('CleanSpeed', 4)
+    await settle()
+    vacuum.applyWorkMode(2)
+    control.emit('CleanSpeed', 4)
+    await settle()
+    // The work mode is changed in the Ecovacs app
+    vacuum.applyWorkMode(1)
+    await settle()
+
+    expect(sent(updateAccessoryState, 'rvcCleanMode', 'currentMode')).toEqual([12, 4, 11])
+  })
+
+  it('does not send a work mode that Home has just chosen back as a change', async () => {
+    const { vacuum, control, updateAccessoryState } = makeVacuum(true, {}, { canMop: true })
+    await vacuum.markRegistered()
+    withNamedCommands(control)
+    const changeToMode = (vacuum as any).handlers.rvcCleanMode.changeToMode
+
+    await changeToMode({ newMode: 12 })
+    vacuum.applyWorkMode(2)
+    await settle()
+
+    expect(sent(updateAccessoryState, 'rvcCleanMode', 'currentMode')).toEqual([])
+  })
+
+  it('asks for the work mode and the speed when the robot is ready', () => {
+    const { control } = makeVacuum(true, {}, { canMop: true })
+    const sendCommand = withNamedCommands(control)
+
+    control.emit('ready', true)
+
+    expect(commandsSent(sendCommand).map(([name]) => name)).toContain('getWorkMode')
+    expect(control.run).toHaveBeenCalledWith('GetCleanSpeed')
+  })
+
+  it('shows a work mode that arrived before Matter had the vacuum', async () => {
+    const { vacuum, updateAccessoryState } = makeVacuum(true, {}, { canMop: true })
+
+    vacuum.applyWorkMode(2)
+    await vacuum.markRegistered()
+    await settle()
+
+    expect(sent(updateAccessoryState, 'rvcCleanMode', 'currentMode')).toEqual([12])
+  })
+
+  describe('on a robot that was paired with the old list of modes', () => {
+    // The list from before the cleaning type was offered, as Matter saved it
+    const pairedBefore = () => ({
+      rvcCleanMode: (makeVacuum(true).vacuum as any).clusters.rvcCleanMode,
+    })
+
+    it('never sends a work mode, which Matter would refuse on every poll', async () => {
+      const { vacuum, log, updateAccessoryState } = makeVacuum(true, pairedBefore(), { canMop: true })
+      vacuum.applyWorkMode(2)
+      await vacuum.markRegistered()
+      vacuum.applyWorkMode(1)
+      await settle()
+
+      expect(sent(updateAccessoryState, 'rvcCleanMode', 'currentMode')).toEqual([])
+      expect(log.error).not.toHaveBeenCalled()
+    })
+
+    it('goes on showing the suction level, as before', async () => {
+      const { vacuum, control, updateAccessoryState } = makeVacuum(true, pairedBefore(), { canMop: true })
+      await vacuum.markRegistered()
+
+      vacuum.applyWorkMode(2)
+      control.emit('CleanSpeed', 3)
+      await settle()
+
+      expect(sent(updateAccessoryState, 'rvcCleanMode', 'currentMode')).toEqual([3])
+    })
+
+    it('says how to get the new modes, and stops asking for the work mode', async () => {
+      const { vacuum, control, log } = makeVacuum(true, pairedBefore(), { canMop: true })
+      await vacuum.markRegistered()
+      const sendCommand = withNamedCommands(control)
+      vacuum.requestCleanMode()
+
+      expect(log.info).toHaveBeenCalledWith(expect.stringContaining('Reset Pairing'))
+      expect(sendCommand).not.toHaveBeenCalled()
+      expect(control.run).toHaveBeenCalledWith('GetCleanSpeed')
+    })
+  })
+
+  it('shows the suction level on a robot that does not tell its work mode', async () => {
+    const { vacuum, control, updateAccessoryState } = makeVacuum(true, {}, { canMop: true })
+    await vacuum.markRegistered()
+
+    control.emit('CleanSpeed', 3)
+    await settle()
+
+    expect(sent(updateAccessoryState, 'rvcCleanMode', 'currentMode')).toEqual([3])
+  })
+
+  it('goes back to the suction level when the robot refuses the work mode Home chose', async () => {
+    const { vacuum, control, updateAccessoryState } = makeVacuum(true, {}, { canMop: true })
+    await vacuum.markRegistered()
+    withNamedCommands(control)
+    control.emit('CleanSpeed', 3)
+    await (vacuum as any).handlers.rvcCleanMode.changeToMode({ newMode: 12 })
+    control.run.mockClear()
+
+    vacuum.workModeRefused()
+    expect(control.run).toHaveBeenCalledWith('GetCleanSpeed')
+    control.emit('CleanSpeed', 3)
+    await settle()
+
+    expect(sent(updateAccessoryState, 'rvcCleanMode', 'currentMode')).toEqual([3, 3])
   })
 })
 

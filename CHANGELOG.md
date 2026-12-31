@@ -20,6 +20,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - feat: support the deebot t9+ and t9 power with class dj8zpr
 - chore(deps): update our ecovacs library, for newer versions of the packages chalk, debug and xmpp
 - feat(ui): use the shared settings page of the homebridge plugins
+- feat(matter): offer Vacuum / Mop / Vacuum and Mop clean modes (#340) (@pmarques)
 
 ## v8.6.0 (2026-12-30)
 
