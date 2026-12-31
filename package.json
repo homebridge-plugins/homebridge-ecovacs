@@ -61,7 +61,7 @@
   "scripts": {
     "build": "rimraf ./dist && tsc && npm run plugin-ui",
     "start": "homebridge -U ./test/hbConfig -D",
-    "plugin-ui": "cp -r ./src/homebridge-ui ./dist/",
+    "plugin-ui": "cp -r ./src/homebridge-ui ./dist/ && ui-kit check && ui-kit build",
     "watch": "npm run build && npm link && nodemon",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "npm run lint -- --fix",
@@ -69,7 +69,8 @@
     "test": "vitest run",
     "test:watch": "vitest watch",
     "test-coverage": "npm run test -- --coverage",
-    "changelog:sync": "node .github/scripts/sync-changelog.mjs"
+    "changelog:sync": "node .github/scripts/sync-changelog.mjs",
+    "ui:preview": "ui-kit preview"
   },
   "dependencies": {
     "@homebridge-plugins/ecovacs-deebot": "1.0.2-beta.2",
@@ -78,6 +79,7 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^11.0.0",
+    "@bwp91/plugin-ui-kit": "^1.0.0",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "homebridge": "^2.6.0",

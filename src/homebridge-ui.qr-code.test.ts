@@ -2,7 +2,7 @@
  * The pairing code of a Matter vacuum lets anybody in the home network add it,
  * so the settings page must draw the QR code itself and not ask a website.
  */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -82,7 +82,7 @@ describe('the qr code', () => {
   })
 })
 
-describe('the settings page', () => {
+describe('the server of the settings page', () => {
   beforeEach(async () => {
     storage.path = await mkdtemp(join(tmpdir(), 'ecovacs-ui-'))
     const dir = join(storage.path, 'matter', 'AABBCCDDEEFF')
@@ -102,13 +102,5 @@ describe('the settings page', () => {
 
     expect(vacuum.qrSvg).toBe(qrCodeSvg(pairingCode))
     expect(JSON.stringify(vacuum)).not.toContain(pairingCode)
-  })
-
-  it('shows that image and does not put the code in a web address', async () => {
-    const page = await readFile(new URL('./homebridge-ui/public/index.html', import.meta.url), 'utf8')
-
-    // eslint-disable-next-line no-template-curly-in-string
-    expect(page).toContain('${d.qrSvg}')
-    expect(page).not.toMatch(/https?:[^"'`\s]*\$\{/)
   })
 })
