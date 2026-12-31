@@ -2064,7 +2064,12 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
     routeWorkModeReplies(loadedDevice.ecovacs, {
       onWorkMode: mode => matterVacuum.applyWorkMode(mode),
       onWorkModeSet: () => matterVacuum.requestCleanMode(),
-      onWorkModeRefused: (command, code) => this.log.debug('[%s] The robot refused the command \'%s\' (code %s).', dName, command, code),
+      onWorkModeRefused: (command, code) => {
+        this.log.debug('[%s] The robot refused the command \'%s\' (code %s).', dName, command, code)
+        if (command === 'setWorkMode') {
+          matterVacuum.workModeRefused()
+        }
+      },
     })
   }
 

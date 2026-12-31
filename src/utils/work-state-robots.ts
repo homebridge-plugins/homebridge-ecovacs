@@ -214,11 +214,10 @@ export interface WorkModeReplyHandlers {
 }
 
 /**
- * Hand the getWorkMode and setWorkMode replies to the accessory. The stable
- * library has no handling for these commands (the alpha one does), so it would
- * treat the replies as unknown messages. Everything else goes on to the
- * library, and this wraps whatever handleMessage is already there, so it
- * works alongside routeWorkStateReplies.
+ * Hand the getWorkMode and setWorkMode replies to the accessory. The library
+ * does not tell when a robot refuses one of them, and the accessory needs to
+ * know. Everything else goes on to the library, and this wraps whatever
+ * handleMessage is already there, so it works alongside routeWorkStateReplies.
  *
  * @param ecovacs the library's protocol object (`loadedDevice.ecovacs`)
  * @returns whether the replies could be routed

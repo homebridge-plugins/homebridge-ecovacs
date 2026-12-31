@@ -183,7 +183,7 @@ export interface EcovacsDeviceInfo {
   isV2?: boolean
   /**
    * Whether the robot has a mop (the library's mopping_system). It is then
-   * offered Vacuum / Mop / Vacuum and Mop rather than suction levels
+   * offered Vacuum / Mop / Vacuum and Mop besides the suction levels
    */
   canMop?: boolean
   /**
@@ -207,8 +207,15 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
 
   private readonly isV2?: boolean
 
-  /** Whether the clean mode list also offers the cleaning type (vacuum / mop) */
-  private readonly canMop?: boolean
+  /**
+   * Whether the clean mode list also offers the cleaning type (vacuum / mop).
+   * Checked against the list Matter really has in {@link markRegistered}
+   */
+  private canMop?: boolean
+
+  /** A work mode that arrived before that check */
+  private heldWorkMode?: number
+  private workModesChecked = false
 
   // The last work mode and suction speed seen, or chosen in Home. One clean
   // mode shows both, so it only changes when one of them does - a poll that
@@ -340,9 +347,9 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
         // ── Clean Mode ────────────────────────────────────────────────
         // Driven by Ecovacs CleanSpeed events, or, on a robot with a mop, by
         // its work mode (Vacuum and Mop / Vacuum / Mop).
-        // ⚠️ Matter fixes this list at pairing (and Homebridge keeps the cached
-        // one for a restored accessory), so a change here only reaches a
-        // vacuum added afresh
+        // ⚠️ A vacuum that is already paired can keep its old list: Homebridge
+        // before 2.5.1 always keeps the cached one. So check what Matter really
+        // has before sending a mode that is new here (see markRegistered)
         rvcCleanMode: {
           supportedModes: cleanModesFor(isV2, canMop),
           currentMode: 0,
@@ -413,6 +420,26 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     }
     this.onWorkStateEnabled = device.onWorkStateEnabled
     this.logInfo('Matter accessory initialized (waiting for device connection).')
+  }
+
+  /**
+   * A vacuum paired before the cleaning type was offered can still have the old
+   * list of clean modes, and Matter refuses a mode that is not in it. Such a
+   * vacuum keeps showing the suction level only
+   */
+  public override async markRegistered(): Promise<void> {
+    if (this.canMop) {
+      const listed = (await this.readState('rvcCleanMode'))?.supportedModes ?? []
+      this.canMop = WORK_MODES.every(({ mode }) => listed.some(item => item.mode === mode))
+      if (!this.canMop) {
+        this.logInfo('Home still has the old list of clean modes for this robot. To get Vacuum, Mop, and Vacuum and Mop, remove the robot from Home, use Reset Pairing in the plugin settings, restart Homebridge, and add the robot again.')
+      }
+    }
+    await super.markRegistered()
+    this.workModesChecked = true
+    if (this.heldWorkMode !== undefined) {
+      this.applyWorkMode(this.heldWorkMode)
+    }
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -869,6 +896,10 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
       this.logDebug(`Ignoring work mode ${String(mode)}`)
       return
     }
+    if (!this.workModesChecked) {
+      this.heldWorkMode = workMode
+      return
+    }
     const shown = workMode === WORK_MODE_MOP_AFTER_VACUUM
       ? WORK_MODE_VACUUM_AND_MOP
       : workMode
@@ -877,6 +908,15 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     }
     this.lastWorkMode = shown
     void this.updateState('rvcCleanMode', { currentMode: WORK_MODE_BASE + shown })
+  }
+
+  /**
+   * The robot refused the work mode that Home chose, so forget it and ask what
+   * the robot really does. Until it says, the suction level is shown
+   */
+  public workModeRefused(): void {
+    this.lastWorkMode = undefined
+    this.requestCleanMode()
   }
 
   /** Maps Ecovacs CleanSpeed to Matter rvcCleanMode. */
@@ -890,11 +930,13 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     }
     if (this.canMop) {
       // The first reading only says where it stands - the clean mode starts
-      // out showing the work mode - and one that changes nothing sends nothing
+      // out showing the work mode - and one that changes nothing sends nothing.
+      // With no work mode known (the robot may refuse getWorkMode), the suction
+      // level is all there is to show
       const first = this.lastSpeed === undefined
       const unchanged = cleanMode === this.lastSpeed
       this.lastSpeed = cleanMode
-      if (first || unchanged) {
+      if (this.lastWorkMode !== undefined && (first || unchanged)) {
         return
       }
     }
