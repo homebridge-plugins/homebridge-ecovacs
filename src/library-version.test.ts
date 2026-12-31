@@ -20,6 +20,11 @@ describe('model list of the library', () => {
     expect(tools.isKnownDevice('aaxesz')).toBe(true)
     expect(tools.getDeviceProperty('aaxesz', '950type_V2', false)).toBe(true)
   })
+
+  it('knows the DEEBOT T9+ and T9 Power (dj8zpr)', () => {
+    expect(tools.isKnownDevice('dj8zpr')).toBe(true)
+    expect(tools.getDeviceProperty('dj8zpr', '950type_V2', false)).toBe(true)
+  })
 })
 
 /**

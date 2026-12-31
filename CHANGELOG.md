@@ -17,6 +17,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - test: keep the saved login of the retry test in memory, so a slow disk cannot fail it
 - fix: stop at a wrong password in the newer ecovacs login, and try it as base64 there too
 - feat: renew the login session without the password, so fewer emailed codes are needed
+- feat: support the deebot t9+ and t9 power with class dj8zpr
 
 ## v8.6.0 (2026-12-30)
 
