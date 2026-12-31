@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The robots that are published over Matter, with the code to pair each one, and a button to pair it again. */
-import { ActionRow, errorText, getHost, request, withSpinner } from '@bwp91/plugin-ui-kit'
-import { onMounted, ref } from 'vue'
+import { ActionRow, deviceFields, DeviceTable, EmptyText, errorText, getHost, NoticeBox, request, SelectBox, UiCard, withSpinner } from '@bwp91/plugin-ui-kit'
+import { computed, onMounted, ref } from 'vue'
 
 interface Robot {
   uuid: string
@@ -16,9 +16,35 @@ interface Robot {
 }
 
 const robots = ref<Robot[]>()
+const chosen = ref<string>()
 const problem = ref('')
 const isBusy = ref(new Set<string>())
 const isReset = ref(new Set<string>())
+
+const robot = computed(() => robots.value?.find(({ uuid }) => uuid === chosen.value))
+/** The same table as for the other devices. */
+const fields = computed(() => deviceFields({
+  serialNumber: () => robot.value?.serialNumber,
+  manufacturer: () => robot.value?.manufacturer,
+  model: () => robot.value?.model,
+  more: [
+    {
+      label: 'Pairing',
+      status: () => !!robot.value?.commissioned,
+      statusText: ['Paired', 'Not Paired'],
+    },
+    {
+      label: 'Fabrics',
+      show: () => !!robot.value?.fabricCount,
+      value: () => robot.value?.fabricCount,
+    },
+    {
+      label: 'Pairing Code',
+      show: () => !!robot.value?.manualPairingCode,
+      value: () => robot.value?.manualPairingCode,
+    },
+  ],
+}))
 
 /** As a picture, and not as a part of the page. */
 function pictureOf(svg: string): string {
@@ -53,6 +79,7 @@ onMounted(async () => {
     robots.value = Array.isArray(answer)
       ? answer
       : []
+    chosen.value = robots.value[0]?.uuid
   } catch (error) {
     problem.value = errorText(error)
   }
@@ -60,90 +87,54 @@ onMounted(async () => {
 </script>
 
 <template>
-  <p v-if="problem" class="text-center text-danger">
-    Error loading Matter devices: {{ problem }}
-  </p>
-  <p v-else-if="!robots" class="text-center text-muted">
-    Loading Matter devices…
-  </p>
-  <p v-else-if="!robots.length" class="text-center text-muted">
-    No Matter devices found yet.<br>They appear here after Homebridge restarts with <strong>Use Matter</strong> enabled.
-  </p>
+  <div>
+    <NoticeBox v-if="problem" kind="error">
+      Error loading Matter devices: {{ problem }}
+    </NoticeBox>
+    <EmptyText v-else-if="!robots">
+      Loading Matter devices…
+    </EmptyText>
+    <template v-else>
+      <SelectBox v-model="chosen" label="Device" :options="robots.map(({ displayName, uuid }) => ({ text: displayName, value: uuid }))" empty="No Devices" />
+      <EmptyText v-if="!robots.length">
+        Your devices appear here after Homebridge restarts with <strong>Use Matter</strong> enabled.
+      </EmptyText>
+    </template>
 
-  <section v-for="robot in robots" :key="robot.uuid" class="uk-card" :aria-label="robot.displayName">
-    <div class="d-flex justify-content-between align-items-center mb-2">
-      <h6>{{ robot.displayName }}</h6>
-      <span class="badge" :class="robot.commissioned ? 'bg-success' : 'bg-warning text-dark'">
-        {{ robot.commissioned ? 'Commissioned' : 'Not Paired' }}
-      </span>
-    </div>
-    <table class="table mb-2 uk-table">
-      <tbody>
-        <tr>
-          <th scope="row">
-            Serial Number
-          </th>
-          <td>{{ robot.serialNumber || 'N/A' }}</td>
-        </tr>
-        <tr>
-          <th scope="row">
-            Manufacturer
-          </th>
-          <td>{{ robot.manufacturer || 'N/A' }}</td>
-        </tr>
-        <tr>
-          <th scope="row">
-            Model
-          </th>
-          <td>{{ robot.model || 'N/A' }}</td>
-        </tr>
-        <tr v-if="robot.fabricCount">
-          <th scope="row">
-            Fabrics
-          </th>
-          <td>{{ robot.fabricCount }}</td>
-        </tr>
-        <tr v-if="robot.manualPairingCode">
-          <th scope="row">
-            Pairing Code
-          </th>
-          <td><code>{{ robot.manualPairingCode }}</code></td>
-        </tr>
-      </tbody>
-    </table>
+    <template v-if="robot">
+      <ul class="list-group">
+        <ActionRow
+          :key="robot.uuid"
+          title="Reset Pairing"
+          text="Clears the pairing data, so the device can be paired again after a Homebridge restart."
+          :label="`Reset the pairing of ${robot.displayName}`"
+          :confirm="question(robot)"
+          :disabled="isBusy.has(robot.uuid)"
+          :done="isReset.has(robot.uuid) ? 'Done' : undefined"
+          @run="resetPairing(robot)"
+        />
+      </ul>
 
-    <div v-if="robot.commissioned" class="alert alert-warning p-2 uk-small">
-      <strong>⚠ Seeing "Fabric not found" errors in Homebridge logs?</strong>
-      The pairing data is out of sync with your Matter controller. To fix:
-      <ol class="mb-0 mt-1 ps-3">
-        <li><strong>First</strong>, remove this device from your Home app (or Matter controller)</li>
-        <li>Use <strong>Reset Pairing</strong> below</li>
-        <li>Restart Homebridge</li>
-        <li>Re-pair using the new QR code</li>
-      </ol>
-    </div>
-    <div v-else-if="robot.qrSvg" class="text-center text-muted uk-small">
-      <p class="mb-1">
-        Scan this QR code in the Home app or any Matter controller:
-      </p>
-      <img :src="pictureOf(robot.qrSvg)" :alt="`Matter QR code of ${robot.displayName}`" width="200" height="200">
-      <p class="mt-1">
-        Or use the pairing code shown above.
-      </p>
-    </div>
-    <p v-else class="text-center text-muted uk-small">
-      QR code not yet available — restart Homebridge.
-    </p>
+      <DeviceTable :device="{ context: {}, displayName: robot.displayName }" :fields="fields" />
 
-    <ul class="list-group mb-2 mx-0">
-      <ActionRow
-        :title="isReset.has(robot.uuid) ? 'Reset Done' : 'Reset Pairing'"
-        text="Clears the pairing data, so the device can be paired again after a Homebridge restart."
-        :label="`Reset the pairing of ${robot.displayName}`"
-        :confirm="question(robot)"
-        :disabled="isBusy.has(robot.uuid) || isReset.has(robot.uuid)"
-        @run="resetPairing(robot)"
-      />
-    </ul>
-  </section>
+      <NoticeBox v-if="robot.commissioned" kind="info">
+        <strong>Seeing "Fabric not found" errors in the Homebridge log?</strong>
+        The pairing data is out of sync with your Matter controller. To fix this:
+        <ol class="uk-steps mt-2">
+          <li>Remove this device from your Home app (or Matter controller) <strong>first</strong>.</li>
+          <li>Use <strong>Reset Pairing</strong> above.</li>
+          <li>Restart Homebridge.</li>
+          <li>Pair again with the new QR code.</li>
+        </ol>
+      </NoticeBox>
+      <UiCard v-else-if="robot.qrSvg" title="Pair This Device" text="Scan this QR code in the Home app or any Matter controller, or use the pairing code shown above.">
+        <p class="text-center">
+          <img :src="pictureOf(robot.qrSvg)" :alt="`Matter QR code of ${robot.displayName}`" width="200" height="200">
+        </p>
+      </UiCard>
+      <EmptyText v-else>
+        The QR code is not available yet. Restart Homebridge.
+      </EmptyText>
+    </template>
+  </div>
 </template>

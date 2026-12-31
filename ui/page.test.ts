@@ -43,7 +43,7 @@ describe('the settings page', () => {
 
   it('gives a new user the first settings', async () => {
     const { click, host, text } = await open({ config: undefined })
-    expect(text()).toContain('enter your Ecovacs username, password and region')
+    expect(text()).toContain('Enter your Ecovacs username, password and region')
     await click('Continue →')
     expect(host.isFormShown).toBe(true)
     expect(host.save()).toEqual([
@@ -58,9 +58,9 @@ describe('the homekit devices', () => {
     await click('My Devices')
     await choose('Device', 'Upstairs')
     expect(text()).toContain('Device IDE0000001')
-    expect(text()).toContain('Cloud StatusOnline')
+    expect(text()).toContain('StatusOnline')
     expect(text()).toContain('ModelDEEBOT T20 OMNI')
-    expect(text()).toContain('Companyeco-ng')
+    expect(text()).toContain('Manufacturereco-ng')
     expect(text()).toContain('Class (Resource)p1jij8 (abcd)')
     expect(text()).toContain('IP Address192.168.1.20')
     expect(text()).toContain('MAC AddressAA:BB:CC:00:11:22')
@@ -93,7 +93,7 @@ describe('the homekit devices', () => {
     const { choose, click, host } = await open()
     await click('My Devices')
     await choose('Device', 'Downstairs')
-    await click('Hide this device from HomeKit')
+    await click('Hide this device from Apple Home')
     expect(host.save()).toEqual([
       {
         platform: 'Deebot',
@@ -148,16 +148,16 @@ describe('the homekit devices', () => {
 
 describe('the matter robots', () => {
   it('show how to pair a robot, and how to repair the pairing of another', async () => {
-    const { page, text } = await openMatter()
-    const [paired, unpaired] = page.findAll('section')
-    expect(paired.text()).toContain('Commissioned')
-    expect(paired.text()).toContain('Fabrics 2')
-    expect(paired.text()).toContain('Seeing "Fabric not found" errors')
-    expect(paired.find('img').exists()).toBe(false)
-    expect(unpaired.text()).toContain('Not Paired')
-    expect(unpaired.text()).toContain('Pairing Code 12345678901')
-    expect(unpaired.text()).not.toContain('Fabric')
-    const picture = unpaired.find('img')
+    const { choose, page, text } = await openMatter()
+    expect(text()).toContain('PairingPaired')
+    expect(text()).toContain('Fabrics2')
+    expect(text()).toContain('Seeing "Fabric not found" errors')
+    expect(page.find('img[alt^="Matter QR code"]').exists()).toBe(false)
+    await choose('Device', 'Downstairs')
+    expect(text()).toContain('PairingNot Paired')
+    expect(text()).toContain('Pairing Code12345678901')
+    expect(text()).not.toContain('Fabric')
+    const picture = page.find('img[alt^="Matter QR code"]')
     expect(decodeURIComponent(picture.attributes('src')!)).toBe(`data:image/svg+xml,${matterRobots[1].qrSvg}`)
     expect(picture.attributes('alt')).toBe('Matter QR code of Downstairs')
     expect(text()).not.toContain('Add All Devices')
@@ -167,9 +167,9 @@ describe('the matter robots', () => {
     const withoutCode = await openMatter(() => [
       { ...matterRobots[1], qrSvg: null },
     ])
-    expect(withoutCode.text()).toContain('QR code not yet available')
+    expect(withoutCode.text()).toContain('The QR code is not available yet')
     const without = await openMatter(() => [])
-    expect(without.text()).toContain('No Matter devices found yet.')
+    expect(without.text()).toContain('Your devices appear here after Homebridge restarts with Use Matter enabled.')
     const broken = await openMatter(() => Promise.reject(new Error(`no folder ${MARK}`)))
     expect(broken.text()).toContain(`Error loading Matter devices: no folder ${MARK}`)
   })
@@ -181,10 +181,11 @@ describe('the matter robots', () => {
     MARK,
   ])('reset the pairing of a robot called %s, on the second click', async (displayName) => {
     const reset = vi.fn<(body: any) => any>(() => ({ success: true }))
-    const { click, host, page, text } = await openMatter(() => [
+    const { choose, click, host, page, text } = await openMatter(() => [
       matterRobots[0],
       { ...matterRobots[0], uuid: 'uuid-9', displayName },
     ], reset)
+    await choose('Device', displayName)
     await click(`Reset the pairing of ${displayName}`)
     expect(reset).not.toHaveBeenCalled()
     expect(text()).toContain(`Make sure "${displayName}" has been removed`)
@@ -197,8 +198,9 @@ describe('the matter robots', () => {
     expect(host.toasts).toEqual([
       { type: 'success', message: 'Pairing data cleared. Restart Homebridge to generate a new QR code.', title: displayName },
     ])
-    expect(page.findAll('section')[1].text()).toContain('Reset Done')
-    expect(page.findAll('section')[0].text()).not.toContain('Reset Done')
+    expect(page.find('.list-group .badge').text()).toBe('Done')
+    await choose('Device', matterRobots[0].displayName)
+    expect(page.find('.list-group .badge').exists()).toBe(false)
     expect(page.find('[onerror]').exists()).toBe(false)
   })
 
@@ -207,13 +209,14 @@ describe('the matter robots', () => {
       { success: false, error: 'no rights' },
       { success: true },
     ]
-    const { click, host, text } = await openMatter(undefined, () => answers.shift())
+    const { choose, click, host, page } = await openMatter(undefined, () => answers.shift())
+    await choose('Device', 'Downstairs')
     for (let i = 0; i < 2; i++) {
       await click('Reset the pairing of Downstairs')
       await click('Confirm: Reset the pairing of Downstairs')
     }
     expect(host.toasts.map(toast => toast.type)).toEqual(['error', 'success'])
     expect(host.toasts[0]).toMatchObject({ message: 'no rights', title: 'Reset Failed' })
-    expect(text()).toContain('Reset Done')
+    expect(page.find('.list-group .badge').text()).toBe('Done')
   })
 })
