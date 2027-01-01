@@ -25,6 +25,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - ci: use the same build and release workflows as the other plugins
 - chore(deps): update our ecovacs library, for safer reading of maps and long robot messages
 - fix(ui): give the settings page the same look as in the other plugins
+- chore(github): use the default code scanning of github, without a workflow file
 
 ## v8.6.0 (2026-12-30)
 
