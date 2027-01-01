@@ -26,6 +26,7 @@ All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be document
 - chore(deps): update our ecovacs library, for safer reading of maps and long robot messages
 - fix(ui): give the settings page the same look as in the other plugins
 - chore(github): use the default code scanning of github, without a workflow file
+- chore(lint): turn off three old rules for vue files
 
 ## v8.6.0 (2026-12-30)
 
